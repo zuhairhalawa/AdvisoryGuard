@@ -128,6 +128,37 @@ describe("validateAdvisory: valid documents", () => {
     expect(validateAdvisory(edit((d) => (d.id = "x_internal-42"))).valid).toBe(true);
   });
 
+  it("rejects identifiers with characters the OSV schema does not permit (schema v1.9.3)", () => {
+    for (const [field, value] of [
+      ["aliases", "CVE-2026 0001"],
+      ["related", "CVE-2026-0002\u200b"],
+      ["upstream", "CVE/2026/0003"],
+    ] as const) {
+      const r = validateAdvisory(edit((d) => (d[field] = [value])));
+      expect(r.valid).toBe(false);
+      expect(find(r.findings, "invalid-identifier-characters", `${field}[0]`)?.message).toContain("letters, digits");
+    }
+    const id = validateAdvisory(edit((d) => (d.id = "GHSA-4xq9-w7rh-c3p2/x")));
+    expect(id.valid).toBe(false);
+    expect(find(id.findings, "invalid-identifier-characters", "id")).toBeDefined();
+    // A wrong prefix is still reported as a prefix problem, not as a character problem.
+    const prefix = validateAdvisory(edit((d) => (d.id = "TEST-1")));
+    expect(find(prefix.findings, "invalid-identifier-characters")).toBeUndefined();
+  });
+
+  it("accepts the ecosystems and id prefixes added in OSV schema v1.9.3", () => {
+    for (const ecosystem of ["Raspberry Pi OS", "Liberica JDK", "Liberica NIK"]) {
+      const r = validateAdvisory(edit((d) => (d.affected[1].package.ecosystem = ecosystem)));
+      expect(find(r.findings, "unknown-ecosystem")).toBeUndefined();
+      expect(r.valid).toBe(true);
+    }
+    for (const id of ["GRADLE-2026-0001", "RPI-2026-0001"]) {
+      const r = validateAdvisory(edit((d) => (d.id = id)));
+      expect(find(r.findings, "invalid-id-prefix")).toBeUndefined();
+      expect(r.valid).toBe(true);
+    }
+  });
+
   it("rejects unknown ecosystems (case-sensitive) with a helpful hint", () => {
     const r = validateAdvisory(edit((d) => (d.affected[1].package.ecosystem = "pypi")));
     expect(r.valid).toBe(false);

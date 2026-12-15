@@ -12,9 +12,9 @@ import { readFileSync } from "node:fs";
 export const OSV_SCHEMA_SOURCE = {
   repository: "https://github.com/ossf/osv-schema",
   path: "validation/schema.json",
-  tag: "v1.9.2",
-  commit: "c8a57bdc5b0bc54646e140cabbb7834bd0b5aec9",
-  sha256: "15b10dbb4c4e31c7aae11d22cdd991a9a374758db7c8389e62b3cc37cac92653",
+  tag: "v1.9.3",
+  commit: "256a65fdbe5568298ccc66ebe785d8a411d4e96f",
+  sha256: "4b5ab684f113172a8f3fc0e16a967d7e391ab0910a01e2413d6c3c922484a901",
   license: "Apache-2.0",
 } as const;
 

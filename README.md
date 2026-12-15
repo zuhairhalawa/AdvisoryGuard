@@ -179,9 +179,10 @@ per-document `validation`, and `exitCode`.
 ## What it checks
 
 **validate** - checks the record against the official OSV schema
-([`ossf/osv-schema`](https://github.com/ossf/osv-schema) `validation/schema.json`, release **v1.9.2**,
-commit `c8a57bd`, Apache-2.0, vendored unmodified in `vendor/osv-schema/`). That means, among other
+([`ossf/osv-schema`](https://github.com/ossf/osv-schema) `validation/schema.json`, release **v1.9.3**,
+commit `256a65f`, Apache-2.0, vendored unmodified in `vendor/osv-schema/`). That means, among other
 things: required `id`/`modified`; `id` must carry a registered database prefix (`GHSA-`, `CVE-`, ...);
+`id`, `aliases`, `related` and `upstream` may contain only letters, digits and `:`, `_`, `.`, `-` (new in schema v1.9.3);
 `affected[].package.ecosystem` must be a listed ecosystem (case-sensitive); range events must have
 exactly one key, include `introduced`, and not combine `fixed` with `last_affected`; GIT ranges need a
 `repo` and full commit hashes; severity vectors must match the CVSS v2/v3/v4 syntax of their `type`;
@@ -223,7 +224,7 @@ and every such finding says why.
 ## Limitations (please read)
 
 - **One schema version.** Every record is validated against the single bundled schema (OSV
-  v1.9.2), whatever `schema_version` it declares. It does not track upstream automatically; update
+  v1.9.3), whatever `schema_version` it declares. It does not track upstream automatically; update
   with `npm run update:schema -- <tag>` and re-run the tests. `npm run verify:schema` (needs network)
   proves the vendored file is byte-identical to upstream at the pinned commit.
 - **One schema engine.** Validation uses Ajv only; the schema was not cross-checked with a second

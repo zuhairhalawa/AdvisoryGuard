@@ -6,9 +6,9 @@ third-party material.
 ## OSV schema (Apache License 2.0)
 
 - File: `vendor/osv-schema/schema.json`, **unmodified**
-- Source: https://github.com/ossf/osv-schema, `validation/schema.json`, tag `v1.9.2`,
-  commit `c8a57bdc5b0bc54646e140cabbb7834bd0b5aec9`
-- SHA-256: `15b10dbb4c4e31c7aae11d22cdd991a9a374758db7c8389e62b3cc37cac92653`
+- Source: https://github.com/ossf/osv-schema, `validation/schema.json`, tag `v1.9.3`,
+  commit `256a65fdbe5568298ccc66ebe785d8a411d4e96f`
+- SHA-256: `4b5ab684f113172a8f3fc0e16a967d7e391ab0910a01e2413d6c3c922484a901`
 - Copyright the OpenSSF OSV schema authors. Licensed under the Apache License, Version 2.0; a copy
   is included at `vendor/osv-schema/LICENSE`. The upstream repository did not carry a separate
   NOTICE file at that commit.
