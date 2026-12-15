@@ -1,0 +1,54 @@
+# Dependency update automation. Version updates arrive as pull requests that must pass CI like
+# any other change. Security updates are a separate repository setting and are not delayed.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    open-pull-requests-limit: 5
+    # Wait a week before proposing a new release, so that a bad or hijacked version is more
+    # likely to have been noticed and removed first.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build(deps)"
+      prefix-development: "build(deps-dev)"
+    groups:
+      # vitest and its coverage provider must be the same version.
+      test-runner:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+      lint:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+          - "typescript-eslint"
+    ignore:
+      # The Node type definitions follow the oldest Node the development pipeline runs on (22),
+      # so that the compiler rejects APIs that are not available there. Raise this by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # Covers the workflows in .github/workflows and the composite action in action.yml.
+  # Actions are pinned by commit SHA; Dependabot updates the SHA and the version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns:
+          - "*"
