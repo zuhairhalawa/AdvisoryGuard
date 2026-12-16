@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use AdvisoryGuard in your work, please cite it using the metadata from this file."
+type: software
+title: AdvisoryGuard
+abstract: >-
+  AdvisoryGuard is an offline command line tool and TypeScript library that
+  compares two versions of an OSV or GitHub Security Advisory record and
+  reports accidental data loss and risky metadata changes, such as a removed
+  CVSS vector, a changed version range or a dropped reference. It also
+  validates a record against the vendored, hash-pinned OpenSSF OSV JSON
+  schema. Output is deterministic text or JSON with stable exit codes.
+authors:
+  - given-names: Zuhair
+    family-names: Halawa
+repository-code: "https://github.com/zuhairhalawa/AdvisoryGuard"
+url: "https://www.npmjs.com/package/advisoryguard"
+license: MIT
+version: 0.3.0
+keywords:
+  - osv
+  - security advisory
+  - github advisory database
+  - cvss
+  - vulnerability data quality
+  - semantic diff
+  - json schema
+  - command line tool
