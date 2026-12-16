@@ -1,6 +1,6 @@
 import { diffAdvisories } from "./diff/index.js";
-import { parseAdvisoryText, readAdvisoryFile } from "./load.js";
-import type { ParseResult } from "./load.js";
+import { formatOf, parseAdvisoryText, readAdvisoryFile } from "./load.js";
+import type { InputFormat, ParseResult } from "./load.js";
 import type { DiffResult, DiffStatus, Finding, Level, ValidationResult } from "./types.js";
 import { allowedCode, withRule } from "./rules.js";
 import { canonical, getOwn, isString } from "./util.js";
@@ -9,6 +9,8 @@ import { validateAdvisory } from "./validate.js";
 export interface AnalyzeOptions {
   /** Finding codes or rule ids to acknowledge (suppress from the exit status). */
   allow?: readonly string[];
+  /** How to read each side; default JSON. diffFiles picks YAML for .yaml and .yml files. */
+  formats?: { before?: InputFormat; after?: InputFormat };
 }
 
 /** The set of finding codes an allow list names; entries may be codes or rule ids such as AG210. */
@@ -21,17 +23,18 @@ const LEVEL_ORDER: Record<Level, number> = { error: 0, review: 1, warning: 2, in
 function validationFromParse(parsed: ParseResult): ValidationResult {
   if (!parsed.ok) return { valid: false, schemaVersion: null, findings: [withRule(parsed.finding)] };
   const r = validateAdvisory(parsed.data, parsed.duplicateKeys);
-  return { ...r, findings: r.findings.map(withRule) };
+  const findings = parsed.warnings !== undefined && parsed.warnings.length > 0 ? [...parsed.warnings, ...r.findings] : r.findings;
+  return { ...r, findings: findings.map(withRule) };
 }
 
-/** Validate advisory JSON text. */
-export function validateText(text: string): ValidationResult {
-  return validationFromParse(parseAdvisoryText(text));
+/** Validate advisory text: JSON, or YAML with format "yaml". */
+export function validateText(text: string, format: InputFormat = "json"): ValidationResult {
+  return validationFromParse(parseAdvisoryText(text, format));
 }
 
-/** Validate a file on disk. Throws AdvisoryIoError when the file cannot be read. */
+/** Validate a file on disk (YAML for .yaml and .yml). Throws AdvisoryIoError when the file cannot be read. */
 export function validateFile(path: string): ValidationResult {
-  return validateText(readAdvisoryFile(path));
+  return validateText(readAdvisoryFile(path), formatOf(path));
 }
 
 function emptyCounts(): Record<Level, number> {
@@ -48,8 +51,8 @@ export function sortFindings(findings: Finding[]): Finding[] {
 
 /** Compare two advisory texts. */
 export function diffTexts(beforeText: string, afterText: string, options: AnalyzeOptions = {}): DiffResult {
-  const pb = parseAdvisoryText(beforeText);
-  const pa = parseAdvisoryText(afterText);
+  const pb = parseAdvisoryText(beforeText, options.formats?.before);
+  const pa = parseAdvisoryText(afterText, options.formats?.after);
   const before = validationFromParse(pb);
   const after = validationFromParse(pa);
 
@@ -85,5 +88,6 @@ export function diffTexts(beforeText: string, afterText: string, options: Analyz
 
 /** Compare two advisory files. Throws AdvisoryIoError when a file cannot be read. */
 export function diffFiles(beforePath: string, afterPath: string, options: AnalyzeOptions = {}): DiffResult {
-  return diffTexts(readAdvisoryFile(beforePath), readAdvisoryFile(afterPath), options);
+  const formats = { before: formatOf(beforePath), after: formatOf(afterPath), ...options.formats };
+  return diffTexts(readAdvisoryFile(beforePath), readAdvisoryFile(afterPath), { ...options, formats });
 }

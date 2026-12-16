@@ -32,6 +32,8 @@ export interface GitOptions {
   gitBinary?: string;
   /** Environment for git. Default: this process's environment. Network and prompts are always switched off. */
   env?: Record<string, string | undefined>;
+  /** Also compare `.yaml` and `.yml` files. */
+  yaml?: boolean;
   /** Files larger than this are reported as errors and not read. Default: the same limit as for files on disk. */
   maxFileBytes?: number;
 }
@@ -250,7 +252,7 @@ export function gitBatchItems(range: GitRange, pathspecs: readonly string[] = []
   const deleted: Side[] = [];
   const added: Side[] = [];
   for (const c of parseRaw(raw)) {
-    if (!isAdvisoryFileName(c.path)) continue;
+    if (!isAdvisoryFileName(c.path, options.yaml === true)) continue;
     const before = isRegular(c.oldMode) && c.status !== "A";
     const after = isRegular(c.newMode) && c.status !== "D";
     if (before && after) modified.push({ path: c.path, oldId: c.oldId, newId: c.newId });

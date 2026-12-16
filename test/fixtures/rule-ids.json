@@ -5,6 +5,8 @@
   "AG004": "too-deep",
   "AG005": "duplicate-key",
   "AG006": "not-osv-format",
+  "AG007": "invalid-yaml",
+  "AG008": "yaml-implicit-type",
   "AG101": "invalid-schema-version",
   "AG102": "unsupported-schema-version",
   "AG103": "newer-schema-version",

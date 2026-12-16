@@ -21,7 +21,7 @@ function isDirectory(path: string): boolean {
  * Relative paths ("/"-separated) of the advisory files under `root`, sorted. Symbolic links are not
  * followed, so a link cannot pull in files from outside the snapshot or loop.
  */
-export function listAdvisoryFiles(root: string): string[] {
+export function listAdvisoryFiles(root: string, yaml = false): string[] {
   if (!isDirectory(root)) throw new AdvisoryIoError(root, `Not a directory: ${root}`);
   const out: string[] = [];
   const walk = (dir: string, prefix: string): void => {
@@ -34,7 +34,7 @@ export function listAdvisoryFiles(root: string): string[] {
     for (const entry of entries) {
       const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
       if (entry.isDirectory()) walk(join(dir, entry.name), rel);
-      else if (entry.isFile() && isAdvisoryFileName(entry.name)) out.push(rel);
+      else if (entry.isFile() && isAdvisoryFileName(entry.name, yaml)) out.push(rel);
     }
   };
   walk(root, "");
@@ -64,9 +64,9 @@ export interface DirectoryItems {
 }
 
 /** Compare two directory snapshots: files are paired by relative path, then moved files by name. */
-export function directoryBatchItems(beforeDir: string, afterDir: string): DirectoryItems {
-  const before = listAdvisoryFiles(beforeDir);
-  const after = listAdvisoryFiles(afterDir);
+export function directoryBatchItems(beforeDir: string, afterDir: string, yaml = false): DirectoryItems {
+  const before = listAdvisoryFiles(beforeDir, yaml);
+  const after = listAdvisoryFiles(afterDir, yaml);
   const afterSet = new Set(after);
   const beforeSet = new Set(before);
   const items: BatchItem[] = [];

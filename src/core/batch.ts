@@ -1,6 +1,7 @@
 import { allowSet, diffTexts, sortFindings, validateText } from "./analyze.js";
 import type { AnalyzeOptions } from "./analyze.js";
-import { parseAdvisoryText } from "./load.js";
+import { formatOf, parseAdvisoryText } from "./load.js";
+import type { InputFormat } from "./load.js";
 import type { DiffStatus, Finding, Level, ValidationResult } from "./types.js";
 import { getOwn, isString } from "./util.js";
 
@@ -73,8 +74,8 @@ function emptyCounts(): Record<Level, number> {
 }
 
 /** The record's id for display; null when the text does not parse or has no string id. */
-function idOf(text: string): string | null {
-  const parsed = parseAdvisoryText(text);
+function idOf(text: string, format: InputFormat): string | null {
+  const parsed = parseAdvisoryText(text, format);
   if (!parsed.ok) return null;
   const id = getOwn(parsed.data, "id");
   return isString(id) ? id : null;
@@ -124,7 +125,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
   }
 
   if (beforeText !== null && afterText !== null) {
-    const r = diffTexts(beforeText, afterText, options);
+    const r = diffTexts(beforeText, afterText, { ...options, formats: { before: formatOf(item.beforePath), after: formatOf(item.afterPath) } });
     let findings = r.findings;
     if (item.change === "renamed") {
       const moved: Finding = {
@@ -157,7 +158,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
   }
 
   if (afterText !== null) {
-    const after = validateText(afterText);
+    const after = validateText(afterText, formatOf(item.afterPath));
     const findings: Finding[] = [
       {
         code: "advisory-file-added",
@@ -174,7 +175,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
       afterPath: item.afterPath,
       change: item.change,
       status: after.valid ? "clean" : "invalid",
-      advisoryId: idOf(afterText),
+      advisoryId: idOf(afterText, formatOf(item.afterPath)),
       identical: false,
       findings,
       before: null,
@@ -186,7 +187,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
   }
 
   if (beforeText !== null) {
-    const before = validateText(beforeText);
+    const before = validateText(beforeText, formatOf(item.beforePath));
     const findings = acknowledge(
       [
         {
@@ -207,7 +208,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
       afterPath: null,
       change: item.change,
       status: counts.review > 0 ? "review" : "clean",
-      advisoryId: idOf(beforeText),
+      advisoryId: idOf(beforeText, formatOf(item.beforePath)),
       identical: false,
       findings,
       before,
@@ -252,9 +253,10 @@ export function compareBatch(items: readonly BatchItem[], options: AnalyzeOption
   return { status, files, summary };
 }
 
-/** File names of advisory records that batch and git modes pick up. */
-export function isAdvisoryFileName(name: string): boolean {
-  return name.toLowerCase().endsWith(".json");
+/** File names of advisory records that batch and git modes pick up: `.json`, and with `yaml` also `.yaml` and `.yml`. */
+export function isAdvisoryFileName(name: string, yaml = false): boolean {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".json") || (yaml && (lower.endsWith(".yaml") || lower.endsWith(".yml")));
 }
 
 /** The last path segment, for either separator. */

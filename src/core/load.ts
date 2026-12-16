@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import type { Finding, JsonObject, JsonValue } from "./types.js";
 import { isObject } from "./util.js";
+import { parseYamlAdvisory } from "./yaml.js";
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_DEPTH = 256;
@@ -23,8 +24,16 @@ export interface DuplicateKey {
 }
 
 export type ParseResult =
-  | { ok: true; data: JsonObject; duplicateKeys: DuplicateKey[] }
+  | { ok: true; data: JsonObject; duplicateKeys: DuplicateKey[]; warnings?: Finding[] }
   | { ok: false; finding: Finding };
+
+/** How a text is read: JSON, or YAML (1.2, core schema) for `.yaml` and `.yml` files. */
+export type InputFormat = "json" | "yaml";
+
+/** The input format for a file name: YAML for `.yaml` and `.yml`, JSON otherwise. */
+export function formatOf(path: string | null | undefined): InputFormat {
+  return path !== null && path !== undefined && /\.ya?ml$/i.test(path) ? "yaml" : "json";
+}
 
 /** Read a file as UTF-8 text. Never writes. Throws {@link AdvisoryIoError}. */
 export function readAdvisoryFile(path: string): string {
@@ -183,15 +192,17 @@ function describeJsonError(text: string, err: Error): string {
   return `${problem.message} (line ${line}, column ${col})`;
 }
 
-/** Parse advisory JSON text into an object, detecting duplicate keys. */
-export function parseAdvisoryText(rawText: string): ParseResult {
+/** Parse advisory text (JSON by default, or YAML) into an object, detecting duplicate keys. */
+export function parseAdvisoryText(rawText: string, format: InputFormat = "json"): ParseResult {
   const text = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
   if (text.trim() === "") {
+    const expected = format === "yaml" ? "a YAML mapping" : "a JSON object";
     return {
       ok: false,
-      finding: { code: "empty-file", level: "error", path: "$", message: "File is empty; expected a JSON object." },
+      finding: { code: "empty-file", level: "error", path: "$", message: `File is empty; expected ${expected}.` },
     };
   }
+  if (format === "yaml") return parseYamlAdvisory(text);
   let data: JsonValue;
   try {
     data = JSON.parse(text) as JsonValue;

@@ -17,7 +17,8 @@ you, the same way every time, exactly what disappeared, what changed, and why it
   tested with networking blocked. Free to run.
 - Never modifies your files. Never executes anything found in advisory content.
 - Validates against the **official OpenSSF OSV JSON schema** (vendored, pinned and hash-checked).
-- Pure Node.js (>= 20, no native code), one runtime dependency (`ajv`).
+- Pure Node.js (>= 20, no native code), two runtime dependencies (`ajv` for the OSV schema, `yaml` for YAML
+  input; `yaml` has no dependencies of its own).
 
 > **Status:** available on npm. Install with `npm install -g advisoryguard` or run it directly with `npx advisoryguard --version`.
 
@@ -163,6 +164,17 @@ Files ending in `.json` are compared; restrict them with paths after `--`. A del
 an advisory moves from `unreviewed/` to `github-reviewed/`) is compared as one record. The report has one
 section per file and a summary; the exit code is the worst result over all files. See
 [docs/git-mode.md](docs/git-mode.md).
+
+### YAML input
+
+Files ending in `.yaml` or `.yml` are read as YAML, as the [PyPA advisory database](https://github.com/pypa/advisory-database)
+stores its OSV records (`vulns/<package>/PYSEC-*.yaml`). `git-diff` and `batch` pick up YAML files only with
+`--yaml`, because repositories also hold YAML that is not advisory data (such as workflow files); pass the advisory
+directory after `--` as well. YAML is read as YAML 1.2 with the core schema, through the
+[`yaml`](https://github.com/eemeli/yaml) package: `yes`, `no` and timestamps stay strings, and anything without a
+JSON equivalent (custom tags, `!!binary`, `.inf`, several documents in one file) is rejected (`AG007`). An
+unquoted value that YAML reads as a number spelled differently, such as the version `2.10` read as `2.1`, is
+reported (`AG008`). A YAML record and its JSON form compare as identical.
 
 ### Batch mode
 

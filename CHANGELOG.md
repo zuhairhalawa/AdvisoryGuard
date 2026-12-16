@@ -11,11 +11,18 @@ New commands
   results. See [docs/batch-mode.md](docs/batch-mode.md).
 - `rules`: list the rules, or explain one.
 
+Input
+
+- YAML: `.yaml` and `.yml` files are read as YAML 1.2 (core schema), for databases such as the PyPA advisory
+  database that keep OSV records in YAML. `git-diff` and `batch` include them with `--yaml`. New runtime
+  dependency: [`yaml`](https://github.com/eemeli/yaml) (ISC, no dependencies).
+
 Rules
 
 - Every finding now has a permanent rule id (`AG001` to `AG303`), shown in the text report and as `rule` in JSON.
   Each rule has a page under [docs/rules/](docs/rules/README.md). `--allow` (and the Action's `allow` input)
   accepts rule ids as well as codes.
+- New input rules for YAML: `AG007 invalid-yaml` (error), `AG008 yaml-implicit-type` (warning).
 - New rules for file-level changes in `git-diff` and `batch`: `AG301 advisory-file-deleted` (review),
   `AG302 advisory-file-added` (info), `AG303 advisory-file-moved` (info).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) sets out what may change in which kind of release.

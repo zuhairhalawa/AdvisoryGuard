@@ -71,7 +71,7 @@ try {
     check("bin entry points at dist/cli/bin.js", pkg.bin?.advisoryguard === "dist/cli/bin.js");
     check("engines.node declared", typeof pkg.engines?.node === "string", pkg.engines?.node);
     check("repository, homepage and bugs declared", Boolean(pkg.repository?.url && pkg.homepage && pkg.bugs?.url));
-    check("runtime dependency is only ajv", Object.keys(pkg.dependencies ?? {}).join(",") === "ajv");
+    check("runtime dependencies are only ajv and yaml", Object.keys(pkg.dependencies ?? {}).sort().join(",") === "ajv,yaml");
     check("no install/postinstall scripts", !["preinstall", "install", "postinstall"].some((s) => pkg.scripts?.[s]));
     const binSrc = readFileSync(join(root, "dist", "cli", "bin.js"), "utf8");
     check("bin file starts with a node shebang", binSrc.startsWith("#!/usr/bin/env node"));

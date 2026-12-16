@@ -51,7 +51,7 @@ The text report is printed in the log and added to the job summary.
 
 ## What it downloads
 
-Without `cli-tarball`, the action installs `advisoryguard@<version>` and its one runtime dependency (`ajv`) from
+Without `cli-tarball`, the action installs `advisoryguard@<version>` and its runtime dependencies (`ajv` and `yaml`) from
 the npm registry into the runner's temporary directory, with install scripts disabled, and then runs
 `npm audit signatures`. That checks the registry signature of every installed package, and the provenance
 attestation of every package that has one. Releases from 0.4.0 on are published with npm provenance, so the

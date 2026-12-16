@@ -6,6 +6,7 @@ import type { CliIo } from "../src/cli/main.js";
 import { compareBatch } from "../src/core/batch.js";
 import { GitError, gitBatchItems, mergeBase, parseRange, resolveCommit } from "../src/core/git.js";
 import { base, edit } from "./helpers.js";
+import { stringify } from "yaml";
 import { createRepo } from "./gitRepo.js";
 import type { TestRepo } from "./gitRepo.js";
 
@@ -255,6 +256,33 @@ describe("files git mode cannot read", () => {
       const items = gitBatchItems(parseRange([`${first}..HEAD`], false, { repo: r.dir }), [], { repo: r.dir });
       expect(items).toEqual([]);
       expect(typeof linked).toBe("boolean");
+    } finally {
+      r.cleanup();
+    }
+  });
+});
+
+describe("git-diff --yaml", () => {
+  it("compares .yaml and .yml files only when asked", () => {
+    const r = createRepo();
+    try {
+      const yamlOf = (d: Record<string, unknown>): string => stringify(d);
+      r.write("vulns/pkg/PYSEC-2026-1.yaml", yamlOf(base()));
+      r.write(".github/workflows/ci.yml", "on: push\n");
+      const first = r.commit("one");
+      r.write("vulns/pkg/PYSEC-2026-1.yaml", yamlOf(edit((d) => delete d.severity)));
+      r.write(".github/workflows/ci.yml", "on: [push]\n");
+      r.commit("two");
+      expect(cli(["git-diff", "-C", r.dir, `${first}..HEAD`]).out).toContain("No advisory files differ.");
+      const j = JSON.parse(cli(["git-diff", "-C", r.dir, `${first}..HEAD`, "--yaml", "--json", "--", "vulns/"]).out);
+      expect(j.files.map((f: { path: string }) => f.path)).toEqual(["vulns/pkg/PYSEC-2026-1.yaml"]);
+      expect(j.files[0].findings.map((f: { code: string }) => f.code)).toContain("severity-removed");
+      // Without a path, every YAML file is an advisory file, which is why --yaml is opt-in.
+      const all = JSON.parse(cli(["git-diff", "-C", r.dir, `${first}..HEAD`, "--yaml", "--json"]).out);
+      expect(all.files.map((f: { path: string; status: string }) => `${f.path} ${f.status}`)).toEqual([
+        ".github/workflows/ci.yml invalid",
+        "vulns/pkg/PYSEC-2026-1.yaml review",
+      ]);
     } finally {
       r.cleanup();
     }

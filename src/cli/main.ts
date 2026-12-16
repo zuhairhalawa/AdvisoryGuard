@@ -28,7 +28,8 @@ export interface CliIo {
 }
 
 export const USAGE = `advisoryguard ${VERSION}
-Detect accidental data loss and risky metadata changes in OSV / GitHub Security Advisory JSON.
+Detect accidental data loss and risky metadata changes in OSV / GitHub Security Advisory records
+(JSON, or YAML for files ending in .yaml or .yml).
 
 Usage:
   advisoryguard validate <advisory.json> [options]
@@ -48,6 +49,7 @@ Options:
                              diff and git-diff. "review" (default) exits 1 when changes
                              need review; "invalid" only fails for invalid advisory data.
       --staged               git-diff: compare a revision (default HEAD) with the index.
+      --yaml                 git-diff, batch: also compare *.yaml and *.yml files (only *.json by default).
       --pairs <file>         batch: compare the pairs listed in the file, one per line:
                              <before><TAB><after>; "-" for a side that does not exist.
   -C, --repo <dir>           git-diff: the repository to read (default: current directory).
@@ -62,7 +64,7 @@ batch compares two directory snapshots (files paired by relative path) or a list
 Exit codes:
   0  valid / no changes requiring review
   1  changes that require review (diff, git-diff, batch)
-  2  invalid advisory data (malformed JSON or OSV schema violations)
+  2  invalid advisory data (malformed JSON or YAML, or OSV schema violations)
   3  usage error, unreadable input file, or a git problem (batch and git-diff
      still report every file they could read)
 
@@ -109,6 +111,7 @@ export function run(argv: readonly string[], io: CliIo): number {
         "fail-on": { type: "string" },
         "no-color": { type: "boolean" },
         staged: { type: "boolean" },
+        yaml: { type: "boolean" },
         repo: { type: "string", short: "C" },
         pairs: { type: "string" },
         help: { type: "boolean", short: "h" },
@@ -198,7 +201,7 @@ export function run(argv: readonly string[], io: CliIo): number {
     }
 
     if (command === "git-diff") {
-      const options = values.repo === undefined ? {} : { repo: values.repo };
+      const options = { yaml: values.yaml === true, ...(values.repo === undefined ? {} : { repo: values.repo }) };
       const range = parseRange(files, values.staged === true, options);
       const result = compareBatch(gitBatchItems(range, afterTerminator, options), { allow });
       const source: BatchSource = { kind: "git", spec: range.spec, base: range.base, head: range.head, mergeBase: range.mergeBase };
@@ -218,7 +221,7 @@ export function run(argv: readonly string[], io: CliIo): number {
         if (files.length !== 2 || files[0] === undefined || files[1] === undefined) {
           return usageError(io, "batch expects two directories (advisoryguard batch <before-dir> <after-dir>) or --pairs <list-file>", json);
         }
-        const listed = directoryBatchItems(files[0], files[1]);
+        const listed = directoryBatchItems(files[0], files[1], values.yaml === true);
         source = { kind: "directories", before: files[0], after: files[1], unchanged: listed.unchanged };
         items = listed.items;
       }
