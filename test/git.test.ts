@@ -1,0 +1,345 @@
+import { readdirSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { EXIT, run } from "../src/cli/main.js";
+import type { CliIo } from "../src/cli/main.js";
+import { compareBatch } from "../src/core/batch.js";
+import { GitError, gitBatchItems, mergeBase, parseRange, resolveCommit } from "../src/core/git.js";
+import { base, edit } from "./helpers.js";
+import { createRepo } from "./gitRepo.js";
+import type { TestRepo } from "./gitRepo.js";
+
+const ADV = "advisories/github-reviewed/2026/03/GHSA-4xq9-w7rh-c3p2/GHSA-4xq9-w7rh-c3p2.json";
+const OTHER = "advisories/github-reviewed/2026/03/GHSA-2222-3333-4444/GHSA-2222-3333-4444.json";
+const UNREVIEWED = "advisories/unreviewed/2026/03/GHSA-5555-6666-7777/GHSA-5555-6666-7777.json";
+const REVIEWED = "advisories/github-reviewed/2026/03/GHSA-5555-6666-7777/GHSA-5555-6666-7777.json";
+
+function cli(args: string[]): { code: number; out: string; err: string } {
+  let out = "";
+  let err = "";
+  const io: CliIo = { stdout: { write: (s: string) => ((out += s), true) }, stderr: { write: (s: string) => ((err += s), true) }, env: {} };
+  return { code: run(args, io), out, err };
+}
+
+function other(): Record<string, unknown> {
+  return edit((d) => {
+    d.id = "GHSA-2222-3333-4444";
+  });
+}
+
+function moved(): Record<string, unknown> {
+  return edit((d) => {
+    d.id = "GHSA-5555-6666-7777";
+  });
+}
+
+let repo: TestRepo;
+let c1: string;
+let c2: string;
+let c3: string;
+let feature: string;
+
+beforeAll(() => {
+  repo = createRepo();
+  repo.write(ADV, base());
+  repo.write(OTHER, other());
+  repo.write(UNREVIEWED, moved());
+  repo.write("README.md", "not an advisory\n");
+  c1 = repo.commit("first");
+  // c2: the CVSS loss from the README's example, a moved advisory, and a non-advisory change.
+  repo.write(
+    ADV,
+    edit((d) => {
+      delete d.severity;
+      d.modified = "2026-03-05T14:00:00Z";
+    }),
+  );
+  repo.remove(UNREVIEWED);
+  repo.write(
+    REVIEWED,
+    edit((d) => {
+      d.id = "GHSA-5555-6666-7777";
+      d.references.push({ type: "WEB", url: "https://example.test/new" });
+    }),
+  );
+  repo.write("README.md", "still not an advisory\n");
+  c2 = repo.commit("second");
+  // A feature branch from c2 that deletes one advisory and adds another.
+  repo.git("checkout", "-q", "-b", "feature");
+  repo.remove(OTHER);
+  repo.write("advisories/github-reviewed/2026/04/GHSA-8888-9999-cccc/GHSA-8888-9999-cccc.json", edit((d) => (d.id = "GHSA-8888-9999-cccc")));
+  feature = repo.commit("feature");
+  // main moves on after the branch point.
+  repo.git("checkout", "-q", "main");
+  repo.write(ADV, edit((d) => (d.modified = "2026-03-06T00:00:00Z")));
+  c3 = repo.commit("third");
+});
+
+afterAll(() => repo.cleanup());
+
+describe("git-diff between two commits", () => {
+  it("reports the lost CVSS vectors, the moved file and nothing for non-advisory files", () => {
+    const r = cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`]);
+    expect(r.code).toBe(EXIT.REVIEW);
+    expect(r.out).toContain(ADV);
+    expect(r.out).toContain("severity-removed");
+    expect(r.out).toContain(`moved from ${UNREVIEWED}`);
+    expect(r.out).toContain("advisory-file-moved");
+    expect(r.out).not.toContain("README.md");
+    expect(r.out).toContain("2 files: 1 review, 1 clean (1 modified, 1 moved).");
+    expect(r.out).toContain("REVIEW REQUIRED");
+  });
+
+  it("accepts two revisions as two arguments, the same as A..B", () => {
+    const a = cli(["git-diff", "--repo", repo.dir, c1, c2, "--json"]);
+    const b = cli(["git-diff", "--repo", repo.dir, `${c1}..${c2}`, "--json"]);
+    const pa = JSON.parse(a.out);
+    const pb = JSON.parse(b.out);
+    expect(pa.files).toEqual(pb.files);
+    expect(pa.source).toMatchObject({ kind: "git", base: c1, head: c2, mergeBase: false });
+  });
+
+  it("A...B compares B with the merge base, as a pull request does", () => {
+    const pr = JSON.parse(cli(["git-diff", "-C", repo.dir, "main...feature", "--json"]).out);
+    expect(pr.source).toMatchObject({ base: c2, head: feature, mergeBase: true, spec: "main...feature" });
+    // Sorted by path: 2026/03 before 2026/04.
+    expect(pr.files.map((f: { path: string; change: string }) => `${f.change} ${f.path}`)).toEqual([
+      `deleted ${OTHER}`,
+      "added advisories/github-reviewed/2026/04/GHSA-8888-9999-cccc/GHSA-8888-9999-cccc.json",
+    ]);
+    expect(pr.status).toBe("review");
+    expect(pr.exitCode).toBe(1);
+    // Two dots compare the two tips, so main's later change appears as well.
+    const tips = JSON.parse(cli(["git-diff", "-C", repo.dir, "main..feature", "--json"]).out);
+    expect(tips.files.map((f: { path: string }) => f.path)).toContain(ADV);
+  });
+
+  it("an omitted side of a range means HEAD", () => {
+    const r = parseRange([`${c2}..`], false, { repo: repo.dir });
+    expect(r).toMatchObject({ base: c2, head: c3, mergeBase: false });
+    const m = parseRange(["...feature"], false, { repo: repo.dir });
+    expect(m).toMatchObject({ base: c2, head: feature, mergeBase: true });
+  });
+
+  it("a deleted advisory needs review and can be acknowledged", () => {
+    const r = cli(["git-diff", "-C", repo.dir, "main...feature"]);
+    expect(r.out).toContain("advisory-file-deleted");
+    expect(r.out).toContain("advisory-file-added");
+    expect(r.code).toBe(EXIT.REVIEW);
+    const allowed = cli(["git-diff", "-C", repo.dir, "main...feature", "--allow", "advisory-file-deleted"]);
+    expect(allowed.code).toBe(EXIT.OK);
+    expect(allowed.out).toContain("ALLOWED");
+    expect(cli(["git-diff", "-C", repo.dir, "main...feature", "--fail-on", "invalid"]).code).toBe(EXIT.OK);
+  });
+
+  it("paths after -- limit the files", () => {
+    const r = JSON.parse(cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`, "--json", "--", "advisories/github-reviewed/2026/03/GHSA-4xq9-w7rh-c3p2"]).out);
+    expect(r.files.map((f: { path: string }) => f.path)).toEqual([ADV]);
+    const none = cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`, "--", "nothing-here"]);
+    expect(none.code).toBe(EXIT.OK);
+    expect(none.out).toContain("No advisory files differ.");
+  });
+
+  it("the JSON report has a summary and per-file results", () => {
+    const r = JSON.parse(cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`, "--json"]).out);
+    expect(r).toMatchObject({ tool: "advisoryguard", outputSchemaVersion: 1, command: "git-diff", status: "review", exitCode: 1 });
+    expect(r.summary).toMatchObject({ files: 2, review: 1, clean: 1, modified: 1, renamed: 1, added: 0, deleted: 0, error: 0 });
+    const lost = r.files.find((f: { path: string }) => f.path === ADV);
+    expect(lost.findings.filter((f: { code: string }) => f.code === "severity-removed")).toHaveLength(2);
+    expect(lost.validation.before.valid).toBe(true);
+    expect(lost.advisoryId).toBe("GHSA-4xq9-w7rh-c3p2");
+    const mv = r.files.find((f: { change: string }) => f.change === "renamed");
+    expect(mv).toMatchObject({ beforePath: UNREVIEWED, afterPath: REVIEWED, status: "clean", error: null });
+  });
+
+  it("gives the same bytes on every run", () => {
+    const a = cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`, "--json"]).out;
+    const b = cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`, "--json"]).out;
+    expect(a).toBe(b);
+  });
+});
+
+describe("git-diff --staged", () => {
+  it("compares HEAD with the index, ignoring unstaged changes", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      r.commit("one");
+      r.write(ADV, edit((d) => d.references.pop()));
+      r.git("add", ADV);
+      r.write(OTHER, other()); // untracked: not part of the index
+      const res = JSON.parse(cli(["git-diff", "-C", r.dir, "--staged", "--json"]).out);
+      expect(res.source).toMatchObject({ head: null, spec: "HEAD (index)" });
+      expect(res.files).toHaveLength(1);
+      expect(res.files[0].findings.map((f: { code: string }) => f.code)).toContain("reference-removed");
+      expect(cli(["git-diff", "-C", r.dir, "--staged"]).out).toContain("the index (staged changes)");
+      expect(cli(["git-diff", "-C", r.dir, "--staged", "HEAD"]).code).toBe(EXIT.REVIEW);
+    } finally {
+      r.cleanup();
+    }
+  });
+});
+
+describe("git-diff on invalid data", () => {
+  it("exit 2 when an edited or added advisory is invalid", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      const first = r.commit("one");
+      r.write(ADV, edit((d) => (d.severity[0].score = "CVSS:3.1/AV:N")));
+      r.write("advisories/new.json", "{ not json");
+      r.commit("two");
+      const res = cli(["git-diff", "-C", r.dir, `${first}..HEAD`]);
+      expect(res.code).toBe(EXIT.INVALID);
+      expect(res.out).toContain("invalid-json");
+      expect(res.out).toContain("invalid-cvss-vector");
+      expect(res.out).toContain("INVALID: 2 edited advisories are not valid OSV data");
+    } finally {
+      r.cleanup();
+    }
+  });
+});
+
+describe("files git mode cannot read", () => {
+  it("a missing object is an error for that file, and the run exits 3", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      const first = r.commit("one");
+      r.write(ADV, edit((d) => (d.summary = "changed")));
+      r.commit("two");
+      // Delete the loose object of the new version, as in a partial clone that never fetched it.
+      const id = r.git("rev-parse", `HEAD:${ADV}`);
+      rmSync(join(r.dir, ".git", "objects", id.slice(0, 2), id.slice(2)));
+      const res = cli(["git-diff", "-C", r.dir, `${first}..HEAD`]);
+      expect(res.code).toBe(EXIT.USAGE);
+      expect(res.out).toContain("is not available in the local repository");
+      expect(res.out).toContain("ERROR: 1 file could not be read");
+      const json = JSON.parse(cli(["git-diff", "-C", r.dir, `${first}..HEAD`, "--json"]).out);
+      expect(json.files[0]).toMatchObject({ status: "error", findings: [] });
+      expect(json.summary.error).toBe(1);
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it("a file over the size limit is not read", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      const first = r.commit("one");
+      r.write(ADV, edit((d) => (d.summary = "changed")));
+      r.commit("two");
+      const range = parseRange([`${first}..HEAD`], false, { repo: r.dir });
+      const result = compareBatch(gitBatchItems(range, [], { repo: r.dir, maxFileBytes: 100 }));
+      expect(result.status).toBe("error");
+      expect(result.files[0]?.error).toMatch(/File too large \([0-9]+ bytes, limit 100\)/);
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it("symbolic links and submodules are not advisory files", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      const first = r.commit("one");
+      let linked = true;
+      try {
+        symlinkSync("GHSA-4xq9-w7rh-c3p2.json", join(r.dir, "advisories/github-reviewed/2026/03/GHSA-4xq9-w7rh-c3p2/link.json"));
+      } catch {
+        linked = false; // Windows without the symlink privilege
+      }
+      r.commit("two");
+      const items = gitBatchItems(parseRange([`${first}..HEAD`], false, { repo: r.dir }), [], { repo: r.dir });
+      expect(items).toEqual([]);
+      expect(typeof linked).toBe("boolean");
+    } finally {
+      r.cleanup();
+    }
+  });
+});
+
+describe("git problems are usage errors (exit 3)", () => {
+  it("an unknown revision", () => {
+    const r = cli(["git-diff", "-C", repo.dir, "nope..main"]);
+    expect(r.code).toBe(EXIT.USAGE);
+    expect(r.err).toContain('"nope" does not name a commit in this repository');
+  });
+
+  it("a revision that looks like an option never reaches git", () => {
+    expect(() => resolveCommit("--output=/tmp/x", { repo: repo.dir })).toThrow(/cannot start with "-"/);
+    expect(() => resolveCommit("", { repo: repo.dir })).toThrow(/empty revision/);
+    const r = cli(["git-diff", "-C", repo.dir, "main", "--", "x"]);
+    expect(r.code).toBe(EXIT.USAGE);
+  });
+
+  it("a directory that is not a repository", () => {
+    const dir = readdirSync(repo.dir).includes(".git") ? join(repo.dir, "..") : repo.dir;
+    const r = cli(["git-diff", "-C", join(dir, "definitely-not-a-repo-dir"), "a..b"]);
+    expect(r.code).toBe(EXIT.USAGE);
+    expect(r.err).toMatch(/Cannot resolve "a"|git rev-parse/);
+  });
+
+  it("A...B without a common ancestor", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      r.commit("one");
+      r.git("checkout", "-q", "--orphan", "other");
+      r.commit("unrelated");
+      expect(() => mergeBase(r.git("rev-parse", "main"), r.git("rev-parse", "other"), { repo: r.dir })).toThrow(/no common ancestor/);
+      expect(cli(["git-diff", "-C", r.dir, "main...other"]).code).toBe(EXIT.USAGE);
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it("merge-base failing for another reason passes git's message on", () => {
+    expect(() => mergeBase("0".repeat(40), "1".repeat(40), { repo: repo.dir })).toThrow(/Cannot find the merge base: /);
+  });
+
+  it("wrong numbers of revisions", () => {
+    expect(() => parseRange([], false, { repo: repo.dir })).toThrow(/Give a range/);
+    expect(() => parseRange(["a", "b", "c"], false, { repo: repo.dir })).toThrow(/Give a range/);
+    expect(() => parseRange(["main"], false, { repo: repo.dir })).toThrow(/is a single revision/);
+    expect(() => parseRange(["a", "b"], true, { repo: repo.dir })).toThrow(/at most one revision/);
+    expect(() => parseRange(["a..b"], true, { repo: repo.dir })).toThrow(/a range cannot be used/);
+  });
+
+  it("git missing from PATH", () => {
+    expect(() => resolveCommit("HEAD", { repo: repo.dir, gitBinary: join(repo.dir, "no-such-git") })).toThrow(GitError);
+    expect(() => resolveCommit("HEAD", { repo: repo.dir, gitBinary: join(repo.dir, "no-such-git") })).toThrow(/git was not found/);
+  });
+
+  it("JSON usage errors for git problems", () => {
+    const r = cli(["git-diff", "-C", repo.dir, "nope..main", "--json"]);
+    expect(r.code).toBe(EXIT.USAGE);
+    expect(JSON.parse(r.out).error.kind).toBe("usage");
+  });
+});
+
+describe("git mode stays offline", () => {
+  it("sets the environment that stops git from using the network", () => {
+    // A remote that would need the network: any fetch must fail fast instead of connecting.
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      r.commit("one");
+      r.git("remote", "add", "origin", "https://example.invalid/repo.git");
+      r.git("config", "remote.origin.promisor", "true");
+      r.git("config", "remote.origin.partialclonefilter", "blob:none");
+      const id = r.git("rev-parse", `HEAD:${ADV}`);
+      r.write(ADV, edit((d) => (d.summary = "changed")));
+      r.commit("two");
+      rmSync(join(r.dir, ".git", "objects", id.slice(0, 2), id.slice(2)));
+      const started = Date.now();
+      const res = cli(["git-diff", "-C", r.dir, "HEAD~1..HEAD"]);
+      expect(res.code).toBe(EXIT.USAGE);
+      expect(res.out).toContain("Git mode never fetches objects");
+      expect(Date.now() - started).toBeLessThan(30000);
+    } finally {
+      r.cleanup();
+    }
+  });
+});

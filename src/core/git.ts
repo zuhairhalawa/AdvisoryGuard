@@ -1,0 +1,284 @@
+import { execFileSync } from "node:child_process";
+import { isAdvisoryFileName, pairMovedFiles } from "./batch.js";
+import type { BatchItem } from "./batch.js";
+import { MAX_FILE_BYTES } from "./load.js";
+
+/**
+ * Git mode reads advisory files straight from the object database with git plumbing commands, so no
+ * checkout is needed and the working tree is never touched. It runs the local `git` executable with a
+ * fixed argument list and no shell. Transports are disabled for every call (`protocol.allow=never`) and
+ * lazy fetching of missing objects is switched off, so git mode never uses the network, even in a
+ * partial clone: an object that is not present locally is reported as unavailable.
+ */
+
+/** A problem running git or resolving what the user asked for. The CLI reports it as exit code 3. */
+export class GitError extends Error {
+  /** The first line git wrote to standard error, if any. */
+  readonly detail: string;
+  /** True when git itself could not be run, so the message must be passed on unchanged. */
+  readonly noGit: boolean;
+  constructor(message: string, detail = "", noGit = false) {
+    super(message);
+    this.name = "GitError";
+    this.detail = detail;
+    this.noGit = noGit;
+  }
+}
+
+export interface GitOptions {
+  /** Repository directory (any directory inside the work tree, or a bare repository). Default: the current directory. */
+  repo?: string;
+  /** The git executable. Default: `git` from PATH. */
+  gitBinary?: string;
+  /** Environment for git. Default: this process's environment. Network and prompts are always switched off. */
+  env?: Record<string, string | undefined>;
+  /** Files larger than this are reported as errors and not read. Default: the same limit as for files on disk. */
+  maxFileBytes?: number;
+}
+
+/** What to compare: two commits, or a commit and the index (staged changes). */
+export interface GitRange {
+  /** The full id of the commit on the before side. */
+  base: string;
+  /** The full id of the commit on the after side, or null for the index. */
+  head: string | null;
+  /** True when `base` is the merge base of the two revisions the user named (`A...B`). */
+  mergeBase: boolean;
+  /** The revisions as the user wrote them, for the report. */
+  spec: string;
+}
+
+const CONFIG = ["-c", "protocol.allow=never", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"];
+/** The largest amount of git output accepted in one call. Blob contents are limited separately. */
+const MAX_GIT_OUTPUT = 1024 * 1024 * 1024;
+
+function gitEnv(options: GitOptions): Record<string, string | undefined> {
+  return {
+    ...(options.env ?? process.env),
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_OPTIONAL_LOCKS: "0",
+    GIT_PAGER: "cat",
+    LC_ALL: "C",
+  };
+}
+
+function firstLine(text: string): string {
+  const line = text
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l !== "");
+  return line ?? "";
+}
+
+/** Run git and return its standard output. Throws {@link GitError} with git's own message on failure. */
+function git(args: readonly string[], options: GitOptions, input?: string): Buffer {
+  const repoArgs = options.repo === undefined ? [] : ["-C", options.repo];
+  try {
+    return execFileSync(options.gitBinary ?? "git", [...repoArgs, ...CONFIG, ...args], {
+      env: gitEnv(options),
+      input,
+      maxBuffer: MAX_GIT_OUTPUT,
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException & { status?: number | null; stderr?: Buffer | string };
+    if (err.code === "ENOENT") throw new GitError("git was not found. Git mode needs the git executable on PATH.", "", true);
+    const detail = firstLine(err.stderr === undefined ? "" : String(err.stderr));
+    const command = `git ${args[0] ?? ""}`;
+    throw new GitError(detail ? `${command}: ${detail}` : `${command} exited with status ${String(err.status ?? "unknown")}`, detail);
+  }
+}
+
+/** Reject anything git could read as an option, before it reaches git at all. */
+function checkRevision(rev: string): void {
+  if (rev === "") throw new GitError("An empty revision was given.");
+  if (rev.startsWith("-")) throw new GitError(`"${rev}" is not a revision (revisions cannot start with "-").`);
+}
+
+/** The full id of the commit a revision names. */
+export function resolveCommit(rev: string, options: GitOptions = {}): string {
+  checkRevision(rev);
+  let out: string;
+  try {
+    out = git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`], options).toString("utf8").trim();
+  } catch (e) {
+    // With --quiet, git prints nothing for an unknown revision; anything it does print is another problem.
+    if (e instanceof GitError && e.noGit) throw e;
+    const detail = e instanceof GitError ? e.detail : "";
+    throw new GitError(detail ? `Cannot resolve "${rev}": ${detail}` : `"${rev}" does not name a commit in this repository.`, detail);
+  }
+  return out;
+}
+
+/** The merge base git diff would use for `a...b`. */
+export function mergeBase(a: string, b: string, options: GitOptions = {}): string {
+  try {
+    return git(["merge-base", a, b], options).toString("utf8").trim();
+  } catch (e) {
+    if (e instanceof GitError && e.noGit) throw e;
+    const detail = e instanceof GitError ? e.detail : "";
+    throw new GitError(
+      detail ? `Cannot find the merge base: ${detail}` : `The two revisions have no common ancestor, so "...", which compares against the merge base, cannot be used.`,
+      detail,
+    );
+  }
+}
+
+/**
+ * Parse the revisions given on the command line, in the forms `git diff` accepts: `A..B` and `A B`
+ * compare two commits; `A...B` compares B with the merge base of A and B, which is what a pull request
+ * shows. With `staged`, the one optional revision (default `HEAD`) is compared with the index.
+ */
+export function parseRange(revs: readonly string[], staged: boolean, options: GitOptions = {}): GitRange {
+  if (staged) {
+    if (revs.length > 1) throw new GitError("--staged compares one revision (default HEAD) with the index; give at most one revision.");
+    const rev = revs[0] ?? "HEAD";
+    if (rev.includes("..")) throw new GitError("--staged compares one revision with the index; a range cannot be used.");
+    return { base: resolveCommit(rev, options), head: null, mergeBase: false, spec: `${rev} (index)` };
+  }
+  if (revs.length === 2) {
+    const [a, b] = revs as [string, string];
+    return { base: resolveCommit(a, options), head: resolveCommit(b, options), mergeBase: false, spec: `${a} ${b}` };
+  }
+  if (revs.length !== 1) throw new GitError("Give a range (A..B or A...B), two revisions, or --staged.");
+  const spec = revs[0] as string;
+  const three = spec.indexOf("...");
+  if (three >= 0) {
+    const a = spec.slice(0, three) || "HEAD";
+    const b = spec.slice(three + 3) || "HEAD";
+    const ca = resolveCommit(a, options);
+    const cb = resolveCommit(b, options);
+    return { base: mergeBase(ca, cb, options), head: cb, mergeBase: true, spec };
+  }
+  const two = spec.indexOf("..");
+  if (two >= 0) {
+    const a = spec.slice(0, two) || "HEAD";
+    const b = spec.slice(two + 2) || "HEAD";
+    return { base: resolveCommit(a, options), head: resolveCommit(b, options), mergeBase: false, spec };
+  }
+  throw new GitError(`"${spec}" is a single revision. Give a range (A..B or A...B), two revisions, or --staged.`);
+}
+
+interface RawChange {
+  status: string;
+  oldMode: string;
+  newMode: string;
+  oldId: string;
+  newId: string;
+  path: string;
+}
+
+/** Parse `--raw -z` output: `:oldmode newmode oldid newid status NUL path NUL`, renames switched off. */
+function parseRaw(out: Buffer): RawChange[] {
+  const fields = out.toString("utf8").split("\0");
+  const changes: RawChange[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const meta = fields[i] as string;
+    const path = fields[i + 1] as string;
+    const m = /^:([0-7]{6}) ([0-7]{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])[0-9]*$/.exec(meta);
+    if (!m) throw new GitError(`Unexpected output from git: ${JSON.stringify(meta.slice(0, 80))}`);
+    changes.push({ oldMode: m[1] as string, newMode: m[2] as string, oldId: m[3] as string, newId: m[4] as string, status: m[5] as string, path });
+  }
+  return changes;
+}
+
+/** A regular file (executable or not); symbolic links and submodules are not advisory records. */
+function isRegular(mode: string): boolean {
+  return mode === "100644" || mode === "100755";
+}
+
+/** Read blobs in two git calls: sizes first, then the contents of those within the size limit. */
+function readBlobs(ids: readonly string[], options: GitOptions): Map<string, string | Error> {
+  const result = new Map<string, string | Error>();
+  const unique = [...new Set(ids)].sort();
+  if (unique.length === 0) return result;
+  const check = git(["cat-file", "--batch-check"], options, unique.join("\n") + "\n").toString("utf8").split("\n");
+  const wanted: string[] = [];
+  const sizes = new Map<string, number>();
+  for (const line of check) {
+    const m = /^([0-9a-f]+) (\S+)(?: ([0-9]+))?$/.exec(line.trim());
+    if (!m) continue;
+    const [, id, type, size] = m as unknown as [string, string, string, string | undefined];
+    if (type === "missing") {
+      result.set(id, new Error(`The blob ${id} is not available in the local repository (a partial or shallow clone?). Git mode never fetches objects.`));
+    } else if (type !== "blob") {
+      result.set(id, new Error(`Object ${id} is a ${type}, not a file.`));
+    } else if (Number(size) > (options.maxFileBytes ?? MAX_FILE_BYTES)) {
+      result.set(id, new Error(`File too large (${size ?? "?"} bytes, limit ${options.maxFileBytes ?? MAX_FILE_BYTES}).`));
+    } else {
+      wanted.push(id);
+      sizes.set(id, Number(size));
+    }
+  }
+  if (wanted.length > 0) {
+    const out = git(["cat-file", "--batch"], options, wanted.join("\n") + "\n");
+    let pos = 0;
+    for (const id of wanted) {
+      const eol = out.indexOf(10, pos);
+      const size = sizes.get(id) as number;
+      const header = out.subarray(pos, eol).toString("utf8");
+      if (!header.startsWith(`${id} blob ${size}`)) throw new GitError(`Unexpected output from git cat-file for ${id}.`);
+      result.set(id, out.subarray(eol + 1, eol + 1 + size).toString("utf8"));
+      pos = eol + 1 + size + 1;
+    }
+  }
+  for (const id of unique) {
+    if (!result.has(id)) result.set(id, new Error(`git did not report object ${id}.`));
+  }
+  return result;
+}
+
+/**
+ * The advisory files that differ between the two sides of a range, ready for {@link compareBatch}.
+ * Only regular files whose names end in `.json` are included. A deleted and an added file with the same
+ * name are paired as one moved file. `pathspecs` restrict the paths as in `git diff -- <pathspec>`.
+ */
+export function gitBatchItems(range: GitRange, pathspecs: readonly string[] = [], options: GitOptions = {}): BatchItem[] {
+  const common = ["-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--no-ext-diff", "--no-textconv"];
+  const raw =
+    range.head === null
+      ? git(["diff-index", "--cached", ...common, range.base, "--", ...pathspecs], options)
+      : git(["diff-tree", ...common, range.base, range.head, "--", ...pathspecs], options);
+
+  interface Side {
+    path: string;
+    id: string;
+  }
+  const modified: { path: string; oldId: string; newId: string }[] = [];
+  const deleted: Side[] = [];
+  const added: Side[] = [];
+  for (const c of parseRaw(raw)) {
+    if (!isAdvisoryFileName(c.path)) continue;
+    const before = isRegular(c.oldMode) && c.status !== "A";
+    const after = isRegular(c.newMode) && c.status !== "D";
+    if (before && after) modified.push({ path: c.path, oldId: c.oldId, newId: c.newId });
+    else if (before) deleted.push({ path: c.path, id: c.oldId });
+    else if (after) added.push({ path: c.path, id: c.newId });
+  }
+  const pairs = pairMovedFiles(deleted, added);
+  const ids = [
+    ...modified.flatMap((m) => [m.oldId, m.newId]),
+    ...pairs.moved.flatMap((m) => [m.from.id, m.to.id]),
+    ...pairs.deleted.map((d) => d.id),
+    ...pairs.added.map((a) => a.id),
+  ];
+  const blobs = readBlobs(ids, options);
+  const reader = (id: string, path: string) => (): string => {
+    const v = blobs.get(id);
+    if (v === undefined || v instanceof Error) throw new Error(`${path}: ${v?.message ?? "not read"}`);
+    return v;
+  };
+
+  const items: BatchItem[] = [];
+  for (const m of modified) {
+    items.push({ change: "modified", beforePath: m.path, afterPath: m.path, readBefore: reader(m.oldId, m.path), readAfter: reader(m.newId, m.path) });
+  }
+  for (const { from, to } of pairs.moved) {
+    items.push({ change: "renamed", beforePath: from.path, afterPath: to.path, readBefore: reader(from.id, from.path), readAfter: reader(to.id, to.path) });
+  }
+  for (const d of pairs.deleted) items.push({ change: "deleted", beforePath: d.path, afterPath: null, readBefore: reader(d.id, d.path) });
+  for (const a of pairs.added) items.push({ change: "added", beforePath: null, afterPath: a.path, readAfter: reader(a.id, a.path) });
+  return items;
+}

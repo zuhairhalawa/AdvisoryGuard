@@ -147,6 +147,23 @@ advisoryguard validate advisory.json
 advisoryguard diff before.json after.json
 ```
 
+### Git mode
+
+In a repository that stores OSV records, `git-diff` compares every changed advisory file between two
+revisions, reading both versions straight from git objects (no checkout, nothing written, no network):
+
+```sh
+advisoryguard git-diff origin/main...HEAD -- advisories/   # what a pull request changes (merge base to HEAD)
+advisoryguard git-diff v1..v2                               # two commits or tags
+advisoryguard git-diff --staged                             # HEAD against the index, for a pre-commit hook
+```
+
+Files ending in `.json` are compared; restrict them with paths after `--`. A deleted advisory needs review
+(`advisory-file-deleted`), an added one is validated, and a file deleted and added under the same name (as when
+an advisory moves from `unreviewed/` to `github-reviewed/`) is compared as one record. The report has one
+section per file and a summary; the exit code is the worst result over all files. See
+[docs/git-mode.md](docs/git-mode.md).
+
 Getting `before.json`: you need the advisory in **OSV JSON** format (not the REST/GraphQL object).
 Download it from the [GitHub Advisory Database](https://github.com/github/advisory-database)
 (`advisories/github-reviewed/YYYY/MM/GHSA-xxxx-xxxx-xxxx/GHSA-xxxx-xxxx-xxxx.json`) or from
@@ -166,7 +183,7 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 | 0 | Valid / nothing that requires review (informational findings only). |
 | 1 | `diff`: changes that require human review. |
 | 2 | Invalid advisory data: malformed JSON, OSV schema violations, bad CVSS vectors, unsupported `schema_version` (for `diff`: the *edited* advisory is invalid). |
-| 3 | Usage error or unreadable file. |
+| 3 | Usage error, unreadable file, or a git problem (`git-diff`: unknown revision, not a repository, an object that is not available locally). |
 
 ### CI example
 
@@ -326,8 +343,12 @@ values. Text that uses these characters legitimately, such as a Persian ZWNJ or 
 with escapes in the report only. A value that literally contains the text `\u200b` can look the same as the
 real character in text output; JSON output tells them apart. Lookalike letters from other alphabets are not
 detected. Tests check the output bytes, not how any terminal draws them. Files are opened read-only. The
-shipped source contains no network, child-process or dynamic-code APIs, and `npm run verify:pack` runs the
-installed CLI with all network access blocked to confirm it. `npm audit` reports no known vulnerabilities at
+shipped source contains no network or dynamic-code APIs, and `npm run verify:pack` runs the installed CLI with
+all network access blocked to confirm it. The only child process is the local `git` executable in `git-diff`,
+started without a shell and with a fixed list of read-only plumbing commands (`rev-parse`, `merge-base`,
+`diff-tree`, `diff-index`, `cat-file`). A revision that starts with `-` is refused before git runs. Every call
+disables git's transports (`protocol.allow=never`) and lazy fetching (`GIT_NO_LAZY_FETCH=1`), so an object
+missing from a partial clone is reported as unavailable instead of being downloaded. `npm audit` reports no known vulnerabilities at
 release time.
 This is a review aid, not a security boundary: it cannot decide whether an advisory is *correct*.
 

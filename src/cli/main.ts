@@ -1,10 +1,14 @@
 import { parseArgs } from "node:util";
 import { diffFiles, validateFile } from "../core/analyze.js";
+import { compareBatch } from "../core/batch.js";
+import type { BatchResult } from "../core/batch.js";
+import { GitError, gitBatchItems, parseRange } from "../core/git.js";
 import { AdvisoryIoError } from "../core/load.js";
 import { sanitizeForTerminal, stringifyForTerminal } from "../core/util.js";
-import { diffToJson, validateToJson } from "../report/json.js";
+import { batchToJson, diffToJson, validateToJson } from "../report/json.js";
+import type { BatchSource } from "../report/json.js";
 import { createStyle } from "../report/style.js";
-import { renderDiff, renderValidate } from "../report/text.js";
+import { renderBatch, renderDiff, renderValidate } from "../report/text.js";
 import { VERSION } from "../version.js";
 
 /** Process exit codes (stable, documented in the README). */
@@ -27,6 +31,8 @@ Detect accidental data loss and risky metadata changes in OSV / GitHub Security 
 Usage:
   advisoryguard validate <advisory.json> [options]
   advisoryguard diff <before.json> <after.json> [options]
+  advisoryguard git-diff <base>..<head> | <base>...<head> | <base> <head> [options] [-- <path>...]
+  advisoryguard git-diff --staged [<base>] [options] [-- <path>...]
 
 Options:
   -f, --format <text|json>   Output format (default: text)
@@ -34,17 +40,22 @@ Options:
       --allow <codes>        Comma-separated finding codes to acknowledge as intended
                              (e.g. package-renamed,severity-changed). Repeatable.
       --fail-on <review|invalid>
-                             diff only. "review" (default) exits 1 when changes need
-                             review; "invalid" only fails for invalid advisory data.
+                             diff and git-diff. "review" (default) exits 1 when changes
+                             need review; "invalid" only fails for invalid advisory data.
+      --staged               git-diff: compare a revision (default HEAD) with the index.
+  -C, --repo <dir>           git-diff: the repository to read (default: current directory).
       --no-color             Disable colored output (also honors NO_COLOR)
   -h, --help                 Show this help
   -v, --version              Show version
 
+git-diff reads advisory files (*.json) from git objects; no checkout is needed. "A...B" compares B
+with the merge base of A and B, as a pull request does. Paths after "--" limit the files.
+
 Exit codes:
   0  valid / no changes requiring review
-  1  changes that require review (diff)
+  1  changes that require review (diff, git-diff)
   2  invalid advisory data (malformed JSON or OSV schema violations)
-  3  usage error or unreadable input file
+  3  usage error, unreadable input file, or a git problem
 
 AdvisoryGuard is offline: it never makes network requests and never modifies input files.
 `;
@@ -68,6 +79,12 @@ function useColor(io: CliIo, noColorFlag: boolean, json: boolean): boolean {
   return io.stdout.isTTY === true;
 }
 
+function batchExit(result: BatchResult, failOn: string): number {
+  if (result.status === "error") return EXIT.USAGE;
+  if (result.status === "invalid") return EXIT.INVALID;
+  return result.status === "review" && failOn === "review" ? EXIT.REVIEW : EXIT.OK;
+}
+
 export function run(argv: readonly string[], io: CliIo): number {
   let parsed;
   try {
@@ -75,12 +92,15 @@ export function run(argv: readonly string[], io: CliIo): number {
       args: [...argv],
       allowPositionals: true,
       strict: true,
+      tokens: true,
       options: {
         format: { type: "string", short: "f" },
         json: { type: "boolean" },
         allow: { type: "string", multiple: true },
         "fail-on": { type: "string" },
         "no-color": { type: "boolean" },
+        staged: { type: "boolean" },
+        repo: { type: "string", short: "C" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -90,7 +110,14 @@ export function run(argv: readonly string[], io: CliIo): number {
     return usageError(io, (e as Error).message, wantsJson);
   }
 
-  const { values, positionals } = parsed;
+  const { values, tokens } = parsed;
+  // Arguments after "--" are paths for git-diff; for the other commands they are ordinary file arguments.
+  const terminator = tokens.find((t) => t.kind === "option-terminator")?.index ?? Infinity;
+  const positionals: string[] = [];
+  const afterTerminator: string[] = [];
+  for (const t of tokens) {
+    if (t.kind === "positional") (t.index < terminator ? positionals : afterTerminator).push(t.value);
+  }
   if (values.help) {
     io.stdout.write(USAGE);
     return EXIT.OK;
@@ -116,7 +143,8 @@ export function run(argv: readonly string[], io: CliIo): number {
     .map((s) => s.trim())
     .filter((s) => s !== "");
 
-  const [command, ...files] = positionals;
+  const [command, ...rest] = positionals;
+  const files = command === "git-diff" ? rest : [...rest, ...afterTerminator];
   if (command === undefined) {
     io.stderr.write(USAGE);
     return EXIT.USAGE;
@@ -148,10 +176,20 @@ export function run(argv: readonly string[], io: CliIo): number {
       );
       return code;
     }
+
+    if (command === "git-diff") {
+      const options = values.repo === undefined ? {} : { repo: values.repo };
+      const range = parseRange(files, values.staged === true, options);
+      const result = compareBatch(gitBatchItems(range, afterTerminator, options), { allow });
+      const source: BatchSource = { kind: "git", spec: range.spec, base: range.base, head: range.head, mergeBase: range.mergeBase };
+      const code = batchExit(result, failOn);
+      io.stdout.write((json ? batchToJson(command, source, result, code) : renderBatch(command, source, result, style)) + "\n");
+      return code;
+    }
   } catch (e) {
-    if (e instanceof AdvisoryIoError) return usageError(io, e.message, json);
+    if (e instanceof AdvisoryIoError || e instanceof GitError) return usageError(io, e.message, json);
     throw e;
   }
 
-  return usageError(io, `Unknown command "${command}" (expected "validate" or "diff").`, json);
+  return usageError(io, `Unknown command "${command}" (expected "validate", "diff" or "git-diff").`, json);
 }
