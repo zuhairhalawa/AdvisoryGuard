@@ -360,7 +360,8 @@ function checkReferences(references: JsonValue | undefined, out: Finding[]): voi
       out.push({ code: "invalid-url", level: "warning", path, message: `"${shorten(url, 80)}" is not an absolute URL.` });
       return;
     }
-    if (parsed.protocol === "javascript:" || parsed.protocol === "data:") {
+    // URL lowercases the scheme, so "VBScript:" arrives here as "vbscript:".
+    if (parsed.protocol === "javascript:" || parsed.protocol === "vbscript:" || parsed.protocol === "data:") {
       out.push({
         code: "unsafe-url-scheme",
         level: "warning",

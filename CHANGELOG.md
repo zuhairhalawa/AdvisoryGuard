@@ -14,6 +14,15 @@ Validation
   `validate` exits 2. A `diff` whose edited file breaks this rule also exits 2.
 - The ecosystems `Raspberry Pi OS`, `Liberica JDK` and `Liberica NIK` and the id prefixes `GRADLE-` and `RPI-` are
   now accepted.
+- `validate` now also warns when a reference URL uses the `vbscript:` scheme (`unsafe-url-scheme`), as it already
+  did for `javascript:` and `data:`. Found by CodeQL.
+
+Reading files
+
+- Each file is opened once, then checked and read through that open file. The 25 MB limit and the regular-file
+  check now hold even if the file is replaced or grows while it is read, and a named pipe is refused without
+  waiting for a writer. An unreadable file is reported as "Cannot access" instead of "Cannot read"; the exit code
+  is still 3. Found by CodeQL.
 
 GitHub Action
 
@@ -32,8 +41,8 @@ Project
 - New `CONTRIBUTING.md` with a written testing policy, `CODE_OF_CONDUCT.md` (Contributor Covenant 3.0),
   `GOVERNANCE.md`, `CITATION.cff`, an issue form and a pull request template. `SECURITY.md` now lists supported
   versions, best-effort response aims and the disclosure policy.
-- CI measures coverage and fails below a floor set just under the measured values (statements 95.18%, branches
-  87.52%, functions 100%, lines 96.96%). CodeQL, OpenSSF Scorecard and Dependabot are configured, and every
+- CI measures coverage and fails below a floor set just under the measured values (statements 95.30%, branches
+  87.62%, functions 100%, lines 97.13%). CodeQL, OpenSSF Scorecard and Dependabot are configured, and every
   action is pinned to a full commit SHA.
 - Development dependencies updated for advisories in `cross-spawn`, `minimatch` and `semver`. None of them is
   part of the published package.

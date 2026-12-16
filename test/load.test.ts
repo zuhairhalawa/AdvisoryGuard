@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -116,6 +117,13 @@ describe("readAdvisoryFile", () => {
     expect(() => readAdvisoryFile(join(tmp, "nope.json"))).toThrow(AdvisoryIoError);
   });
 
+  it("throws AdvisoryIoError when a parent in the path is a file", () => {
+    const file = join(tmp, "parent.json");
+    writeFileSync(file, "{}");
+    expect(() => readAdvisoryFile(join(file, "child.json"))).toThrow(AdvisoryIoError);
+    expect(() => readAdvisoryFile(join(file, "child.json"))).toThrow(/Cannot access|File not found/);
+  });
+
   it("throws AdvisoryIoError for directories", () => {
     const dir = join(tmp, "dir.json");
     mkdirSync(dir);
@@ -127,5 +135,29 @@ describe("readAdvisoryFile", () => {
     writeFileSync(f, "{}");
     expect(readAdvisoryFile(f)).toBe("{}");
     expect(MAX_FILE_BYTES).toBeGreaterThan(1024 * 1024);
+  });
+
+  it("reads an empty file and keeps a byte order mark", () => {
+    const empty = join(tmp, "empty.json");
+    writeFileSync(empty, "");
+    expect(readAdvisoryFile(empty)).toBe("");
+    const bom = join(tmp, "bom.json");
+    writeFileSync(bom, BOM + "{}");
+    expect(readAdvisoryFile(bom)).toBe(BOM + "{}");
+  });
+
+  it("refuses a file larger than the limit", () => {
+    const big = join(tmp, "big.json");
+    // Sparse on most file systems, so nothing large is written to disk.
+    writeFileSync(big, "");
+    truncateSync(big, MAX_FILE_BYTES + 1);
+    expect(() => readAdvisoryFile(big)).toThrow(AdvisoryIoError);
+    expect(() => readAdvisoryFile(big)).toThrow(/File too large/);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a named pipe without waiting for a writer", () => {
+    const fifo = join(tmp, "pipe.json");
+    execFileSync("mkfifo", [fifo]);
+    expect(() => readAdvisoryFile(fifo)).toThrow(/Not a regular file/);
   });
 });
