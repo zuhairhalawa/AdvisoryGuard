@@ -5,9 +5,13 @@ Catch accidental data loss and risky metadata changes **before** you submit an e
 [OSV](https://ossf.github.io/osv-schema/) record.
 
 AdvisoryGuard exists because of a real class of mistake: correcting a **package name** in an
-advisory through the web UI silently removed the advisory's **CVSS severity vector**. Nothing
-warned the editor. AdvisoryGuard compares the advisory JSON before and after your edit and tells
-you exactly what disappeared, what changed, and why it deserves a second look.
+advisory through the web form silently removed the advisory's **CVSS severity vector**. Other
+contributors have reported the same kind of loss
+([#9628](https://github.com/github/advisory-database/issues/9628),
+[#11419](https://github.com/github/advisory-database/issues/11419)). The automated Copilot review on
+advisory pull requests sometimes points such a loss out and sometimes does not. AdvisoryGuard is a
+deterministic, offline complement: it compares the advisory JSON before and after your edit and tells
+you, the same way every time, exactly what disappeared, what changed, and why it deserves a second look.
 
 - Offline. The CLI has no network code at all (no telemetry, no API keys); the packaged CLI is
   tested with networking blocked. Free to run.
@@ -236,6 +240,21 @@ the indexes in paths:
 A change is never declared "wrong" - `review` means "a human should confirm this was intended",
 and every such finding says why.
 
+## How this compares
+
+- **Linting one record:** use the OpenSSF
+  [OSV linter](https://github.com/ossf/osv-schema/tree/main/tools/osv-linter). It has stable rule IDs, can check
+  that packages and versions exist in their registries, and already runs in the CI of several advisory
+  databases. AdvisoryGuard's `validate` covers the OSV schema plus a few offline checks (complete CVSS base
+  metrics, real calendar dates, duplicate JSON keys, leading zeros) and exists mainly so that `diff` never
+  compares invalid data. The two can run side by side.
+- **Reviewing an edit:** AdvisoryGuard's `diff` compares two versions of the same record field by field and
+  names what was lost or changed. That is its main purpose. No other tool that compares two versions of one
+  advisory this way was found when this section was written (December 2026).
+- **Reviews by people or by an AI reviewer** see the change in context and can judge whether it is right.
+  AdvisoryGuard cannot; it gives the same answer for the same two files every time, offline, so that a
+  removed vector or range is never missed silently. It is a complement, not a replacement.
+
 ## Limitations (please read)
 
 - **One schema version.** Every record is validated against the single bundled schema (OSV
@@ -322,9 +341,14 @@ all three systems. See `CHANGELOG.md` for what has been verified for each releas
 ```sh
 npm ci
 npm run check         # typecheck + lint + tests + build (needs Node >= 22.12 for the test runner)
+npm run coverage      # tests with coverage of src/; fails below the floor in vitest.config.ts
 npm run verify:pack   # pack, install into a fresh temp project, run the installed CLI offline
 npm run verify:schema # (network) vendored OSV schema == upstream at the pinned commit
 ```
+
+How to contribute, the testing policy and the review process: [CONTRIBUTING.md](CONTRIBUTING.md).
+Security reports: [SECURITY.md](SECURITY.md). Governance: [GOVERNANCE.md](GOVERNANCE.md).
+How releases are made and how to verify one: [docs/RELEASING.md](docs/RELEASING.md).
 
 Third-party material: see `THIRD_PARTY_NOTICES.md` (OSV schema: Apache-2.0; test data: CC BY 4.0).
 
