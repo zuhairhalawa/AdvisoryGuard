@@ -44,8 +44,8 @@ Project
 - CI measures coverage and fails below a floor set just under the measured values (statements 95.30%, branches
   87.62%, functions 100%, lines 97.13%). CodeQL, OpenSSF Scorecard and Dependabot are configured, and every
   action is pinned to a full commit SHA.
-- Development dependencies updated for advisories in `cross-spawn`, `minimatch` and `semver`. None of them is
-  part of the published package.
+- Development dependencies updated for advisories in `cross-spawn`, `minimatch`, `semver` and `vite`. None of
+  them is part of the published package.
 - The README no longer says that nothing warned the editor in the founding incident, and has a new "How this
   compares" section.
 - The README documents the library API: what the package exports, an example, and that before 1.0 a minor
