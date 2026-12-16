@@ -61,7 +61,11 @@ Git mode runs the local `git` executable without a shell, with these commands on
 used) and `GIT_NO_LAZY_FETCH=1` (no missing object is fetched; this variable needs git 2.44 or later, and on older
 versions the disabled transports have the same effect), and `GIT_OPTIONAL_LOCKS=0` (the index is not refreshed).
 In a partial or shallow clone, a file whose contents are not present locally is reported as an error for that
-file. Files larger than 25 MB are not read.
+file. Files larger than 25 MB are not read (YAML files: 1 MiB).
+
+On Windows, Node.js would look for `git` in the current directory before `PATH`, so git mode looks it up itself,
+in the absolute directories on `PATH` only (`git.com`, then `git.exe`, in each). A `git.exe` committed to the
+repository being checked, or found through a relative `PATH` entry, is never run.
 
 Git 2.24 or later is needed (for `rev-parse --end-of-options`).
 

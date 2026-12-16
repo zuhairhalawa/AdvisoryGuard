@@ -447,7 +447,9 @@ detected. Tests check the output bytes, not how any terminal draws them. Files a
 shipped source contains no network or dynamic-code APIs, and `npm run verify:pack` runs the installed CLI with
 all network access blocked to confirm it. The only child process is the local `git` executable in `git-diff`,
 started without a shell and with a fixed list of read-only plumbing commands (`rev-parse`, `merge-base`,
-`diff-tree`, `diff-index`, `cat-file`). A revision that starts with `-` is refused before git runs. Every call
+`diff-tree`, `diff-index`, `cat-file`). A revision that starts with `-` is refused before git runs. On Windows,
+`git` is looked up only in the absolute directories on `PATH`, never in the current directory, so a `git.exe`
+inside the repository being checked is not run. Every call
 disables git's transports (`protocol.allow=never`) and lazy fetching (`GIT_NO_LAZY_FETCH=1`), so an object
 missing from a partial clone is reported as unavailable instead of being downloaded. `npm audit` reports no known vulnerabilities at
 release time.

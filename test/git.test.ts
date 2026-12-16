@@ -1,10 +1,12 @@
-import { readdirSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EXIT, run } from "../src/cli/main.js";
 import type { CliIo } from "../src/cli/main.js";
 import { compareBatch } from "../src/core/batch.js";
-import { GitError, gitBatchItems, mergeBase, parseRange, resolveCommit } from "../src/core/git.js";
+import { GitError, gitBatchItems, gitProgram, mergeBase, parseRange, resolveCommit } from "../src/core/git.js";
 import { base, edit } from "./helpers.js";
 import { stringify } from "yaml";
 import { createRepo } from "./gitRepo.js";
@@ -345,6 +347,58 @@ describe("git problems are usage errors (exit 3)", () => {
     const r = cli(["git-diff", "-C", repo.dir, "nope..main", "--json"]);
     expect(r.code).toBe(EXIT.USAGE);
     expect(JSON.parse(r.out).error.kind).toBe("usage");
+  });
+});
+
+describe("the git program that is run", () => {
+  // On Windows, Node looks for a bare program name in the current directory before PATH, and reads
+  // relative PATH entries from there. Git mode runs inside checkouts of other people's changes.
+  it("on Windows, only absolute PATH entries are searched, never the current directory", () => {
+    const seen: string[] = [];
+    const git = "C:\\Program Files\\Git\\cmd\\git.exe";
+    const isFile = (p: string): boolean => {
+      seen.push(p);
+      return p === git;
+    };
+    expect(gitProgram({ env: { Path: ".;tools;C:tools;\\tools;;C:\\Program Files\\Git\\cmd;D:\\other" } }, "win32", isFile)).toBe(git);
+    // .com is tried before .exe, as Windows does; the relative and drive-relative entries are skipped.
+    expect(seen).toEqual(["C:\\Program Files\\Git\\cmd\\git.com", git]);
+    expect(gitProgram({ env: { PATH: '"C:\\Git Tools\\bin";C:\\x' } }, "win32", (p) => p === "C:\\Git Tools\\bin\\git.exe")).toBe("C:\\Git Tools\\bin\\git.exe");
+    expect(gitProgram({ env: { PATH: "\\\\server\\share\\git" } }, "win32", (p) => p === "\\\\server\\share\\git\\git.exe")).toBe("\\\\server\\share\\git\\git.exe");
+  });
+
+  it("on Windows, git missing from the absolute PATH entries is reported as git missing", () => {
+    // Every relative candidate "exists", as a planted git.exe would; none may be used.
+    expect(() => gitProgram({ env: { PATH: ".;bin;C:bin" } }, "win32", () => true)).toThrow(/git was not found/);
+    expect(() => gitProgram({ env: {} }, "win32", () => true)).toThrow(GitError);
+    // The default check looks at the file system: no such directory, so no git.
+    expect(() => gitProgram({ env: { PATH: "C:\\advisoryguard-no-such-dir\\bin" } }, "win32")).toThrow(/git was not found/);
+  });
+
+  it("elsewhere, git comes from PATH as usual, and an explicit program is used as given", () => {
+    expect(gitProgram({}, "linux", () => false)).toBe("git");
+    expect(gitProgram({}, "darwin", () => false)).toBe("git");
+    expect(gitProgram({ gitBinary: "C:\\tools\\git.exe" }, "win32", () => false)).toBe("C:\\tools\\git.exe");
+  });
+
+  it.runIf(process.platform === "win32")("a git.exe in the current directory is not run (Windows only)", () => {
+    const plant = mkdtempSync(join(tmpdir(), "advisoryguard-plant-"));
+    const cwd = process.cwd();
+    try {
+      // The planted "git" is a copy of node.exe: whatever it is given, it cannot answer like git.
+      copyFileSync(process.execPath, join(plant, "git.exe"));
+      // Precondition: a plain spawn from that directory runs the planted program, so this test is not vacuous.
+      const plain = spawnSync("git", ["--version"], { cwd: plant, encoding: "utf8" });
+      expect(plain.stdout.trim()).toBe(process.version);
+      process.chdir(plant);
+      expect(resolveCommit("HEAD", { repo: repo.dir })).toBe(repo.git("rev-parse", "HEAD"));
+      const r = cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`]);
+      expect(r.code).toBe(EXIT.REVIEW);
+      expect(r.out).toContain("2 files: 1 review, 1 clean (1 modified, 1 moved).");
+    } finally {
+      process.chdir(cwd);
+      rmSync(plant, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
   });
 });
 

@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { statSync } from "node:fs";
+import { win32 } from "node:path";
 import { isAdvisoryFileName, pairMovedFiles } from "./batch.js";
 import type { BatchItem } from "./batch.js";
 import { MAX_FILE_BYTES } from "./load.js";
@@ -65,6 +67,43 @@ function gitEnv(options: GitOptions): Record<string, string | undefined> {
   };
 }
 
+const NO_GIT = "git was not found. Git mode needs the git executable on PATH.";
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** A Windows directory that does not depend on the current directory: `C:\...` or `\\server\...`. */
+const WINDOWS_ABSOLUTE_DIR = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/;
+
+/**
+ * The program to run as git. On Windows, Node (libuv) looks for a bare program name in the current
+ * directory before PATH, and reads relative PATH entries from there too. Git mode usually runs inside a
+ * checkout of changes someone else made, so a `git.exe` committed there would run. On Windows, git is
+ * therefore looked up in the absolute PATH entries only, trying `git.com` and then `git.exe` in each,
+ * as Windows does. Elsewhere the system looks git up in PATH and never in the current directory.
+ */
+export function gitProgram(options: GitOptions, platform: NodeJS.Platform = process.platform, exists: (path: string) => boolean = isFile): string {
+  if (options.gitBinary !== undefined) return options.gitBinary;
+  if (platform !== "win32") return "git";
+  const env = gitEnv(options);
+  const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
+  for (const entry of (key === undefined ? "" : (env[key] ?? "")).split(";")) {
+    const dir = entry.length >= 2 && entry.startsWith('"') && entry.endsWith('"') ? entry.slice(1, -1) : entry;
+    if (!WINDOWS_ABSOLUTE_DIR.test(dir)) continue;
+    for (const name of ["git.com", "git.exe"]) {
+      const candidate = win32.join(dir, name);
+      if (exists(candidate)) return candidate;
+    }
+  }
+  throw new GitError(NO_GIT, "", true);
+}
+
+
 function firstLine(text: string): string {
   const line = text
     .split("\n")
@@ -76,8 +115,9 @@ function firstLine(text: string): string {
 /** Run git and return its standard output. Throws {@link GitError} with git's own message on failure. */
 function git(args: readonly string[], options: GitOptions, input?: string): Buffer {
   const repoArgs = options.repo === undefined ? [] : ["-C", options.repo];
+  const program = gitProgram(options);
   try {
-    return execFileSync(options.gitBinary ?? "git", [...repoArgs, ...CONFIG, ...args], {
+    return execFileSync(program, [...repoArgs, ...CONFIG, ...args], {
       env: gitEnv(options),
       input,
       maxBuffer: MAX_GIT_OUTPUT,
@@ -86,7 +126,7 @@ function git(args: readonly string[], options: GitOptions, input?: string): Buff
     });
   } catch (e) {
     const err = e as NodeJS.ErrnoException & { status?: number | null; stderr?: Buffer | string };
-    if (err.code === "ENOENT") throw new GitError("git was not found. Git mode needs the git executable on PATH.", "", true);
+    if (err.code === "ENOENT") throw new GitError(NO_GIT, "", true);
     const detail = firstLine(err.stderr === undefined ? "" : String(err.stderr));
     const command = `git ${args[0] ?? ""}`;
     throw new GitError(detail ? `${command}: ${detail}` : `${command} exited with status ${String(err.status ?? "unknown")}`, detail);
