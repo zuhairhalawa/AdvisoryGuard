@@ -54,7 +54,7 @@ export function diffToJson(beforeFile: string, afterFile: string, result: DiffRe
 /** Where the two sides of a batch comparison came from. */
 export type BatchSource =
   | { kind: "git"; spec: string; base: string; head: string | null; mergeBase: boolean }
-  | { kind: "directories"; before: string; after: string }
+  | { kind: "directories"; before: string; after: string; unchanged: number }
   | { kind: "pairs"; list: string };
 
 export function batchToJson(command: string, source: BatchSource, result: BatchResult, exitCode: number): string {

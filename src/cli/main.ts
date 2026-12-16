@@ -3,7 +3,8 @@ import { diffFiles, validateFile } from "../core/analyze.js";
 import { compareBatch } from "../core/batch.js";
 import type { BatchResult } from "../core/batch.js";
 import { GitError, gitBatchItems, parseRange } from "../core/git.js";
-import { AdvisoryIoError } from "../core/load.js";
+import { AdvisoryIoError, readAdvisoryFile } from "../core/load.js";
+import { directoryBatchItems, pairsBatchItems } from "../core/snapshot.js";
 import { sanitizeForTerminal, stringifyForTerminal } from "../core/util.js";
 import { batchToJson, diffToJson, validateToJson } from "../report/json.js";
 import type { BatchSource } from "../report/json.js";
@@ -33,6 +34,8 @@ Usage:
   advisoryguard diff <before.json> <after.json> [options]
   advisoryguard git-diff <base>..<head> | <base>...<head> | <base> <head> [options] [-- <path>...]
   advisoryguard git-diff --staged [<base>] [options] [-- <path>...]
+  advisoryguard batch <before-dir> <after-dir> [options]
+  advisoryguard batch --pairs <list-file> [options]
 
 Options:
   -f, --format <text|json>   Output format (default: text)
@@ -43,6 +46,8 @@ Options:
                              diff and git-diff. "review" (default) exits 1 when changes
                              need review; "invalid" only fails for invalid advisory data.
       --staged               git-diff: compare a revision (default HEAD) with the index.
+      --pairs <file>         batch: compare the pairs listed in the file, one per line:
+                             <before><TAB><after>; "-" for a side that does not exist.
   -C, --repo <dir>           git-diff: the repository to read (default: current directory).
       --no-color             Disable colored output (also honors NO_COLOR)
   -h, --help                 Show this help
@@ -50,12 +55,14 @@ Options:
 
 git-diff reads advisory files (*.json) from git objects; no checkout is needed. "A...B" compares B
 with the merge base of A and B, as a pull request does. Paths after "--" limit the files.
+batch compares two directory snapshots (files paired by relative path) or a list of pairs.
 
 Exit codes:
   0  valid / no changes requiring review
-  1  changes that require review (diff, git-diff)
+  1  changes that require review (diff, git-diff, batch)
   2  invalid advisory data (malformed JSON or OSV schema violations)
-  3  usage error, unreadable input file, or a git problem
+  3  usage error, unreadable input file, or a git problem (batch and git-diff
+     still report every file they could read)
 
 AdvisoryGuard is offline: it never makes network requests and never modifies input files.
 `;
@@ -101,6 +108,7 @@ export function run(argv: readonly string[], io: CliIo): number {
         "no-color": { type: "boolean" },
         staged: { type: "boolean" },
         repo: { type: "string", short: "C" },
+        pairs: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -186,10 +194,31 @@ export function run(argv: readonly string[], io: CliIo): number {
       io.stdout.write((json ? batchToJson(command, source, result, code) : renderBatch(command, source, result, style)) + "\n");
       return code;
     }
+
+    if (command === "batch") {
+      let source: BatchSource;
+      let items;
+      if (values.pairs !== undefined) {
+        if (files.length !== 0) return usageError(io, "batch --pairs takes no other file arguments: advisoryguard batch --pairs <list-file>", json);
+        source = { kind: "pairs", list: values.pairs };
+        items = pairsBatchItems(values.pairs, readAdvisoryFile(values.pairs));
+      } else {
+        if (files.length !== 2 || files[0] === undefined || files[1] === undefined) {
+          return usageError(io, "batch expects two directories (advisoryguard batch <before-dir> <after-dir>) or --pairs <list-file>", json);
+        }
+        const listed = directoryBatchItems(files[0], files[1]);
+        source = { kind: "directories", before: files[0], after: files[1], unchanged: listed.unchanged };
+        items = listed.items;
+      }
+      const result = compareBatch(items, { allow });
+      const code = batchExit(result, failOn);
+      io.stdout.write((json ? batchToJson(command, source, result, code) : renderBatch(command, source, result, style)) + "\n");
+      return code;
+    }
   } catch (e) {
     if (e instanceof AdvisoryIoError || e instanceof GitError) return usageError(io, e.message, json);
     throw e;
   }
 
-  return usageError(io, `Unknown command "${command}" (expected "validate", "diff" or "git-diff").`, json);
+  return usageError(io, `Unknown command "${command}" (expected "validate", "diff", "git-diff" or "batch").`, json);
 }

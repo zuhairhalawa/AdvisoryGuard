@@ -73,7 +73,8 @@ beforeAll(() => {
   repo.git("checkout", "-q", "main");
   repo.write(ADV, edit((d) => (d.modified = "2026-03-06T00:00:00Z")));
   c3 = repo.commit("third");
-});
+  // Many git processes: allow for a slow or busy machine.
+}, 120000);
 
 afterAll(() => repo.cleanup());
 

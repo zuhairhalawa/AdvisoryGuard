@@ -164,6 +164,18 @@ an advisory moves from `unreviewed/` to `github-reviewed/`) is compared as one r
 section per file and a summary; the exit code is the worst result over all files. See
 [docs/git-mode.md](docs/git-mode.md).
 
+### Batch mode
+
+`batch` compares two directory snapshots (files paired by relative path) or a list of before/after pairs, with
+a summary and per-file results, and the same exit codes:
+
+```sh
+advisoryguard batch exports/2026-12-15 exports/2026-12-16
+advisoryguard batch --pairs pairs.tsv        # one "before<TAB>after" per line; "-" for a missing side
+```
+
+See [docs/batch-mode.md](docs/batch-mode.md).
+
 Getting `before.json`: you need the advisory in **OSV JSON** format (not the REST/GraphQL object).
 Download it from the [GitHub Advisory Database](https://github.com/github/advisory-database)
 (`advisories/github-reviewed/YYYY/MM/GHSA-xxxx-xxxx-xxxx/GHSA-xxxx-xxxx-xxxx.json`) or from

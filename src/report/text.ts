@@ -138,7 +138,11 @@ function describeSource(source: BatchSource): string[] {
         `  head:   ${source.head ?? "the index (staged changes)"}`,
       ];
     case "directories":
-      return [`  before: ${sanitizeForTerminal(source.before)}`, `  after:  ${sanitizeForTerminal(source.after)}`];
+      return [
+        `  before: ${sanitizeForTerminal(source.before)}`,
+        `  after:  ${sanitizeForTerminal(source.after)}`,
+        `  ${plural(source.unchanged, "advisory file")} with identical bytes on both sides ${source.unchanged === 1 ? "is" : "are"} not listed.`,
+      ];
     default:
       return [`  pairs:  ${sanitizeForTerminal(source.list)}`];
   }
