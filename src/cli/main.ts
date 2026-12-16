@@ -156,8 +156,13 @@ export function run(argv: readonly string[], io: CliIo): number {
     .map((s) => s.trim())
     .filter((s) => s !== "");
 
-  const [command, ...rest] = positionals;
-  const files = command === "git-diff" ? rest : [...rest, ...afterTerminator];
+  // 0.4.1 read every argument after "--" as a positional one, so "advisoryguard -- validate f.json" ran
+  // validate. When nothing comes before "--", the command and its arguments still come after it, and
+  // git-diff then has no path list.
+  const commandAfterTerminator = positionals.length === 0;
+  const [command, ...rest] = commandAfterTerminator ? afterTerminator : positionals;
+  const pathspecs = commandAfterTerminator ? [] : afterTerminator;
+  const files = command === "git-diff" ? rest : [...rest, ...pathspecs];
   if (command === undefined) {
     io.stderr.write(USAGE);
     return EXIT.USAGE;
@@ -203,7 +208,7 @@ export function run(argv: readonly string[], io: CliIo): number {
     if (command === "git-diff") {
       const options = { yaml: values.yaml === true, ...(values.repo === undefined ? {} : { repo: values.repo }) };
       const range = parseRange(files, values.staged === true, options);
-      const result = compareBatch(gitBatchItems(range, afterTerminator, options), { allow });
+      const result = compareBatch(gitBatchItems(range, pathspecs, options), { allow });
       const source: BatchSource = { kind: "git", spec: range.spec, base: range.base, head: range.head, mergeBase: range.mergeBase };
       const code = batchExit(result, failOn);
       io.stdout.write((json ? batchToJson(command, source, result, code) : renderBatch(command, source, result, style)) + "\n");

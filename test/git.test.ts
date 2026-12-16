@@ -145,6 +145,14 @@ describe("git-diff between two commits", () => {
     expect(none.out).toContain("No advisory files differ.");
   });
 
+  it('after a leading "--", git-diff takes revisions only (a path list needs "--" after the command)', () => {
+    const r = JSON.parse(cli(["-C", repo.dir, "--json", "--", "git-diff", `${c1}..${c2}`]).out);
+    expect(r.files).toHaveLength(2);
+    const second = cli(["-C", repo.dir, "--", "git-diff", `${c1}..${c2}`, "--", "advisories/"]);
+    expect(second.code).toBe(EXIT.USAGE);
+    expect(second.err).toContain("Give a range");
+  });
+
   it("the JSON report has a summary and per-file results", () => {
     const r = JSON.parse(cli(["git-diff", "-C", repo.dir, `${c1}..${c2}`, "--json"]).out);
     expect(r).toMatchObject({ tool: "advisoryguard", outputSchemaVersion: 1, command: "git-diff", status: "review", exitCode: 1 });

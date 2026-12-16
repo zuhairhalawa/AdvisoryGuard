@@ -24,7 +24,8 @@ An omitted side of `..` or `...` means `HEAD`, as in git. Revisions are anything
 
 - Regular files whose names end in `.json`. Symbolic links and submodules are skipped.
 - Paths after `--` limit the files, as in `git diff -- <path>`. In a repository that also has other JSON files
-  (such as `package.json`), pass the advisory directory: `-- advisories/`.
+  (such as `package.json`), pass the advisory directory: `-- advisories/`. The `--` comes after the command and
+  its revisions; a `--` before the command only ends the options, as in 0.4.1.
 - Changes are reported per file:
 
 | Change | Result |
