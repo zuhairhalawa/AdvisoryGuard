@@ -160,9 +160,20 @@ jobs:
           allow: package-renamed
           cli-tarball: ${{ steps.tarball.outputs.path }}
 
+      - name: git-diff wiring (HEAD against itself: nothing differs)
+        id: gitdiff
+        uses: ./
+        with:
+          command: git-diff
+          base: HEAD
+          paths: |
+            test/fixtures/
+          cli-tarball: ${{ steps.tarball.outputs.path }}
+
       - name: Check the outputs
         shell: bash
         env:
+          GITDIFF: ${{ steps.gitdiff.outputs.status }}/${{ steps.gitdiff.outputs.exit-code }}
           VALIDATE: ${{ steps.validate.outputs.status }}/${{ steps.validate.outputs.exit-code }}
           LOST: ${{ steps.lost.outputs.status }}/${{ steps.lost.outputs.exit-code }}/${{ steps.lost.outcome }}
           LOST_REPORT: ${{ steps.lost.outputs.report }}
@@ -172,6 +183,7 @@ jobs:
           test "$VALIDATE" = "clean/0"
           test "$LOST" = "review/1/failure"
           test "$CORRECT" = "clean/0"
+          test "$GITDIFF" = "clean/0"
           node -e '
             const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
             const codes = r.findings.map((f) => f.code);

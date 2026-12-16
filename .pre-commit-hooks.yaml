@@ -1,0 +1,10 @@
+# Hook for the pre-commit framework (https://pre-commit.com). It compares what is staged with HEAD, so it
+# sees every staged advisory file at once, including deletions and moves.
+- id: advisoryguard
+  name: AdvisoryGuard (staged advisory changes)
+  description: Flags staged edits to OSV advisory files that remove data or change severity, packages or ranges.
+  entry: advisoryguard git-diff --staged
+  language: node
+  pass_filenames: false
+  files: \.json$
+  minimum_pre_commit_version: "3.2.0"

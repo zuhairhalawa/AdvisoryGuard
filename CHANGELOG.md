@@ -10,6 +10,9 @@ New commands
 - `batch`: compare two directory snapshots, or a list of before/after pairs, with a summary and per-file
   results. See [docs/batch-mode.md](docs/batch-mode.md).
 - `rules`: list the rules, or explain one.
+- The GitHub Action runs `git-diff` (inputs `base`, `head`, `paths`, `yaml`), and the repository has a hook for
+  the pre-commit framework (`.pre-commit-hooks.yaml`, `git-diff --staged`). Examples for GitHub Actions, GitLab
+  CI and git hooks are in [docs/ci-examples.md](docs/ci-examples.md).
 
 Input
 

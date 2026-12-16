@@ -1,7 +1,8 @@
 # AdvisoryGuard GitHub Action
 
-A thin wrapper around the CLI for workflows. It runs `advisoryguard validate` on one advisory file, or
-`advisoryguard diff` on two versions of one advisory, and fails the step the same way the CLI's exit code does.
+A thin wrapper around the CLI for workflows. It runs `advisoryguard validate` on one advisory file,
+`advisoryguard diff` on two versions of one advisory, or `advisoryguard git-diff` on every advisory file a pull
+request changes, and fails the step the same way the CLI's exit code does.
 
 The check itself is offline: AdvisoryGuard reads only the files you name and makes no network request. The
 action does download the CLI from the npm registry once per run, as described under
@@ -18,8 +19,26 @@ action does download the CLI from the npm registry once per run, as described un
     allow: package-renamed
 ```
 
+For a pull request, `git-diff` checks every changed advisory in one step (the checkout needs the base commit, so
+use `fetch-depth: 0`):
+
+```yaml
+- uses: actions/checkout@<full commit SHA>
+  with:
+    fetch-depth: 0
+    persist-credentials: false
+- uses: zuhairhalawa/AdvisoryGuard@<full commit SHA of the release>
+  with:
+    command: git-diff
+    base: ${{ github.event.pull_request.base.sha }}
+    head: ${{ github.event.pull_request.head.sha }}
+    paths: |
+      advisories/
+```
+
 A complete workflow that diffs every advisory a pull request modifies against the base branch, and validates
-every advisory it adds, is in [`docs/examples/advisory-review.yml`](examples/advisory-review.yml).
+every advisory it adds, using `diff` and `validate` one file at a time, is in
+[`docs/examples/advisory-review.yml`](examples/advisory-review.yml).
 
 The job only needs `contents: read`. The action writes nothing to the repository.
 
@@ -27,12 +46,16 @@ The job only needs `contents: read`. The action writes nothing to the repository
 
 | Input | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `command` | yes | | `validate` or `diff` |
+| `command` | yes | | `validate`, `diff` or `git-diff` |
 | `file` | for `validate` | | The OSV JSON advisory to check |
 | `before` | for `diff` | | The advisory before the edit |
 | `after` | for `diff` | | The advisory after the edit |
+| `base` | for `git-diff` | | The base revision. The step reports what `head` changes since its merge base with `base` (`base...head`). |
+| `head` | no | `HEAD` | `git-diff`: the revision to check |
+| `paths` | no | | `git-diff`: paths to compare, one per line (such as `advisories/`); default the whole repository |
+| `yaml` | no | `false` | `git-diff`: also compare `.yaml` and `.yml` files |
 | `allow` | no | | Comma-separated finding codes or rule ids (`package-renamed`, `AG222`) to acknowledge as intended, as `--allow`. They are still listed but no longer fail the step. Invalid data is never hidden. |
-| `fail-on` | no | `review` | `diff` only. `review` fails on changes that need review; `invalid` fails only on invalid data. |
+| `fail-on` | no | `review` | `diff` and `git-diff`. `review` fails on changes that need review; `invalid` fails only on invalid data. |
 | `version` | no | this release's version | Exact `advisoryguard` version to run, such as `0.4.0` |
 | `cli-tarball` | no | | Path to a local `advisoryguard` `.tgz` to run instead. For testing unreleased code; this repository's CI uses it. |
 

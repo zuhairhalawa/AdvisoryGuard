@@ -19,6 +19,8 @@ version="${AG_VERSION:-}"
 tarball="${AG_CLI_TARBALL:-}"
 
 # --- Check the inputs ------------------------------------------------------------------------------
+# Paths for git-diff go last, after "--", so that no option can be read as a path or a path as an option.
+pathspecs=()
 case "$command" in
   validate)
     [ -n "${AG_FILE:-}" ] || fail "The validate command needs the 'file' input."
@@ -28,7 +30,23 @@ case "$command" in
     [ -n "${AG_BEFORE:-}" ] && [ -n "${AG_AFTER:-}" ] || fail "The diff command needs the 'before' and 'after' inputs."
     files=("$AG_BEFORE" "$AG_AFTER")
     ;;
-  *) fail "The 'command' input must be validate or diff." ;;
+  git-diff)
+    base="${AG_BASE:-}"
+    head="${AG_HEAD:-HEAD}"
+    [ -n "$base" ] || fail "The git-diff command needs the 'base' input."
+    # Revisions are passed as one argument each; the CLI refuses any that starts with "-".
+    [[ "$base$head" != *$'\n'* ]] || fail "The 'base' and 'head' inputs must be single revisions."
+    files=("$base...$head")
+    case "${AG_YAML:-false}" in
+      true) files+=(--yaml) ;;
+      false) ;;
+      *) fail "The 'yaml' input must be true or false." ;;
+    esac
+    while IFS= read -r line; do
+      if [ -n "$line" ]; then pathspecs+=("$line"); fi
+    done <<< "${AG_PATHS:-}"
+    ;;
+  *) fail "The 'command' input must be validate, diff or git-diff." ;;
 esac
 case "$fail_on" in
   review | invalid) ;;
@@ -83,16 +101,18 @@ echo "advisoryguard $(node "$cli" --version)"
 
 args=("$command" "${files[@]}")
 [ -n "$allow" ] && args+=(--allow "$allow")
-[ "$command" = diff ] && args+=(--fail-on "$fail_on")
+[ "$command" != validate ] && args+=(--fail-on "$fail_on")
 
 # --- Run -------------------------------------------------------------------------------------------
 report="$RUNNER_TEMP/advisoryguard-report.json"
 text="$RUNNER_TEMP/advisoryguard-report.txt"
 
 set +e
-node "$cli" "${args[@]}" --json > "$report"
+tail=()
+if [ "${#pathspecs[@]}" -gt 0 ]; then tail=(-- "${pathspecs[@]}"); fi
+node "$cli" "${args[@]}" --json ${tail[@]+"${tail[@]}"} > "$report"
 code=$?
-node "$cli" "${args[@]}" --no-color > "$text" 2>&1
+node "$cli" "${args[@]}" --no-color ${tail[@]+"${tail[@]}"} > "$text" 2>&1
 set -e
 
 # Advisory text is untrusted. While it is printed, the runner must not read any line of it as a
