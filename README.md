@@ -159,6 +159,11 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 | `--fail-on review\|invalid` | `diff` only. `review` (default) exits 1 on review findings; `invalid` only fails for invalid data. |
 | `--no-color` | Disable color (also honors `NO_COLOR`; `FORCE_COLOR` forces it). |
 
+Finding codes have no separate reference page yet: every report prints each finding's code (`findings[].code` in
+JSON output), and the full set is defined where the findings are raised, in
+[`src/core/load.ts`](src/core/load.ts), [`src/core/validate.ts`](src/core/validate.ts) and
+[`src/core/diff/`](src/core/diff/).
+
 ### Exit codes
 
 | Code | Meaning |
