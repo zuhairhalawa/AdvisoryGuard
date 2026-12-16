@@ -65,7 +65,7 @@ The job only needs `contents: read`. The action writes nothing to the repository
 | --- | --- |
 | `exit-code` | `0` clean, `1` changes need review, `2` invalid advisory data, `3` usage error or unreadable file |
 | `status` | `clean`, `review`, `invalid` or `error` |
-| `report` | Path to the JSON report (`outputSchemaVersion: 1`, as printed by `--json`), for later steps or an artifact |
+| `report` | Path to the JSON report (`outputSchemaVersion: 1`, as printed by `--json`), for later steps or an artifact. Each step writes to a new folder under the runner's temporary directory, so several AdvisoryGuard steps in one job keep separate reports. |
 
 The step fails whenever `exit-code` is not 0. To keep going and decide later, set `continue-on-error: true` on
 the step and read `steps.<id>.outputs.status`.

@@ -143,7 +143,7 @@ describe("batch over two directory snapshots", () => {
       const { items } = directoryBatchItems(b, a);
       const result = compareBatch(items);
       expect(result.status).toBe("error");
-      expect(result.files.find((f) => f.path === "x.json")?.error).toMatch(/Cannot read/);
+      expect(result.files.find((f) => f.path === "x.json")?.error).toMatch(/Cannot access/);
       expect(result.files.find((f) => f.path === "y.json")?.status).toBe("clean");
       const r = cli(["batch", b, a]);
       expect(r.code).toBe(EXIT.USAGE);

@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import type { Finding, JsonObject, JsonValue } from "./types.js";
 import { isObject } from "./util.js";
 import { parseYamlAdvisory } from "./yaml.js";
@@ -35,22 +35,53 @@ export function formatOf(path: string | null | undefined): InputFormat {
   return path !== null && path !== undefined && /\.ya?ml$/i.test(path) ? "yaml" : "json";
 }
 
-/** Read a file as UTF-8 text. Never writes. Throws {@link AdvisoryIoError}. */
+/**
+ * Read a file as UTF-8 text. Never writes. Throws {@link AdvisoryIoError}.
+ *
+ * The file is opened once and then checked and read through that one descriptor, so it cannot be
+ * swapped for another file between the check and the read. At most {@link MAX_FILE_BYTES} bytes
+ * are accepted, even if the file grows after the check.
+ */
 export function readAdvisoryFile(path: string): string {
-  let st;
+  let fd: number;
   try {
-    st = statSync(path);
+    // O_NONBLOCK lets a named pipe be opened (and then refused) without waiting for a writer. It
+    // changes nothing for regular files. Windows has no such flag.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === "ENOENT") throw new AdvisoryIoError(path, `File not found: ${path}`);
+    if (code === "EISDIR") throw new AdvisoryIoError(path, `Not a regular file: ${path}`);
     throw new AdvisoryIoError(path, `Cannot access ${path}: ${(e as Error).message}`);
   }
-  if (!st.isFile()) throw new AdvisoryIoError(path, `Not a regular file: ${path}`);
-  if (st.size > MAX_FILE_BYTES) {
-    throw new AdvisoryIoError(path, `File too large (${st.size} bytes, limit ${MAX_FILE_BYTES}): ${path}`);
-  }
   try {
-    return readFileSync(path, "utf8");
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new AdvisoryIoError(path, `Not a regular file: ${path}`);
+    const tooLarge = (size: string): AdvisoryIoError =>
+      new AdvisoryIoError(path, `File too large (${size} bytes, limit ${MAX_FILE_BYTES}): ${path}`);
+    if (st.size > MAX_FILE_BYTES) throw tooLarge(String(st.size));
+    let buf = Buffer.allocUnsafe(st.size + 1);
+    let total = 0;
+    for (;;) {
+      if (total === buf.length) {
+        if (total > MAX_FILE_BYTES) throw tooLarge(`more than ${MAX_FILE_BYTES}`);
+        const bigger = Buffer.allocUnsafe(Math.min(buf.length * 2, MAX_FILE_BYTES + 1));
+        buf.copy(bigger, 0, 0, total);
+        buf = bigger;
+      }
+      const n = readChunk(fd, buf, total, path);
+      if (n === 0) break;
+      total += n;
+    }
+    return buf.toString("utf8", 0, total);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function readChunk(fd: number, buf: Buffer, offset: number, path: string): number {
+  try {
+    return readSync(fd, buf, offset, buf.length - offset, null);
   } catch (e) {
     throw new AdvisoryIoError(path, `Cannot read ${path}: ${(e as Error).message}`);
   }
