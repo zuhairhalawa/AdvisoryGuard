@@ -5,6 +5,8 @@ export { validateAdvisory } from "./core/validate.js";
 export { parseAdvisoryText, readAdvisoryFile, formatOf, AdvisoryIoError } from "./core/load.js";
 export type { InputFormat } from "./core/load.js";
 export { parseCvss, cvss3BaseScore } from "./core/cvss.js";
+export { RULES, findRule } from "./core/rules.js";
+export type { Rule, RuleGroup } from "./core/rules.js";
 export type {
   DiffResult,
   DiffStatus,

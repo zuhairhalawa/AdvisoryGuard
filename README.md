@@ -266,9 +266,9 @@ The package can also be imported as an ES module (Node.js 20 or newer). The CLI 
 import { diffFiles, validateFile } from "advisoryguard";
 
 const check = validateFile("after.json");
-console.log(check.valid, check.findings.map((f) => `${f.level} ${f.code}`));
+console.log(check.valid, check.findings.map((f) => `${f.level} ${f.rule} ${f.code}`));
 
-const result = diffFiles("before.json", "after.json", { allow: ["package-renamed"] });
+const result = diffFiles("before.json", "after.json", { allow: ["AG222"] });
 console.log(result.status, result.counts, result.acknowledged);
 ```
 
@@ -276,23 +276,25 @@ With the quick demo's files (`test/fixtures/regression-before.json` as `before.j
 `regression-after-bug.json` as `after.json`), this prints:
 
 ```text
-true [ 'warning no-severity' ]
+true [ 'warning AG160 no-severity' ]
 review { error: 0, review: 2, warning: 0, info: 1 } 1
 ```
 
 | Export | Purpose |
 | --- | --- |
-| `validateFile(path)`, `validateText(text)` | Validate one advisory, as `advisoryguard validate` does. Returns a `ValidationResult`: `valid`, `schemaVersion`, `findings`. |
-| `diffFiles(beforePath, afterPath, options?)`, `diffTexts(beforeText, afterText, options?)` | Compare two versions, as `advisoryguard diff` does. `options.allow` takes review codes to acknowledge, as `--allow` does. Returns a `DiffResult`: `status` (`clean`, `review` or `invalid`), `identical`, `advisoryId`, `findings` (sorted by level), `before` and `after` (each a `ValidationResult`), `counts` (per level, without acknowledged findings) and `acknowledged`. |
+| `validateFile(path)`, `validateText(text, format?)` | Validate one advisory, as `advisoryguard validate` does. `validateFile` reads `.yaml` and `.yml` files as YAML; `validateText` reads JSON unless `format` is `"yaml"`. Returns a `ValidationResult`: `valid`, `schemaVersion`, `findings`. |
+| `diffFiles(beforePath, afterPath, options?)`, `diffTexts(beforeText, afterText, options?)` | Compare two versions, as `advisoryguard diff` does. `options.allow` takes review codes or rule ids to acknowledge, as `--allow` does; `options.formats` (`{ before?, after? }`, each `"json"` or `"yaml"`) says how to read each side (`diffFiles` chooses from the file names). Returns a `DiffResult`: `status` (`clean`, `review` or `invalid`), `identical`, `advisoryId`, `findings` (sorted by level), `before` and `after` (each a `ValidationResult`), `counts` (per level, without acknowledged findings) and `acknowledged`. |
 | `validateAdvisory(data, duplicateKeys?)` | Validate an already parsed object. Returns a `ValidationResult`. |
 | `diffAdvisories(before, after)` | Compare two already parsed objects. Returns the findings only: no validation, sorting, allow list or status. |
 | `readAdvisoryFile(path)` | Read a file as UTF-8 text, up to 25 MB. |
-| `parseAdvisoryText(text)` | Parse JSON text, detecting duplicate keys. Returns `{ ok: true, data, duplicateKeys }` or `{ ok: false, finding }`. |
+| `parseAdvisoryText(text, format?)` | Parse JSON (or, with `"yaml"`, YAML) text, detecting duplicate keys. Returns `{ ok: true, data, duplicateKeys, warnings? }` (`warnings` holds YAML `yaml-implicit-type` findings) or `{ ok: false, finding }`. |
+| `formatOf(path)` | `"yaml"` for names ending in `.yaml` or `.yml`, otherwise `"json"`. |
 | `AdvisoryIoError` | Thrown by `readAdvisoryFile`, `validateFile` and `diffFiles` when a file is missing, not a regular file, too large or unreadable; `path` names the file. |
 | `parseCvss(vector, expected?)` | Parse and check a CVSS v2, v3.0, v3.1 or v4.0 vector; `expected` (`"2"`, `"3"` or `"4"`) requires that major version. Returns `{ ok: true, value: { version, metrics } }` or `{ ok: false, error }`. |
 | `cvss3BaseScore(parsed)` | CVSS v3.x base score of a parsed vector, or `null` for other versions. |
+| `RULES`, `findRule(idOrCode)` | The rule registry: every rule's `id`, `code`, `group`, `levels`, `summary`, `detail` and `since`. Each finding's `rule` field is one of these ids. |
 | `VERSION` | The package version. |
-| Types | `ValidationResult`, `DiffResult`, `DiffStatus`, `Finding`, `Level`, `JsonObject`, `JsonValue`, `AnalyzeOptions`. |
+| Types | `ValidationResult`, `DiffResult`, `DiffStatus`, `Finding`, `Level`, `JsonObject`, `JsonValue`, `AnalyzeOptions`, `InputFormat`, `Rule`, `RuleGroup`. |
 
 Malformed JSON is not thrown: it comes back as an `error` finding such as `invalid-json`. `status` is `invalid`
 only when the edited (`after`) advisory is invalid; if `before` is invalid there is nothing to compare and
@@ -302,8 +304,9 @@ Findings can contain text taken from the advisory. The CLI escapes control and i
 prints a report (see "Security notes"); the library returns that text unescaped, so escape it yourself before
 printing it to a terminal.
 
-Stability: AdvisoryGuard uses semantic versioning. Before 1.0, a minor release (for example 0.5.0) can change the
-library API, as it can change finding codes; every such change is listed in `CHANGELOG.md`.
+Stability: from 1.0, the exports above follow semantic versioning: removing or changing one needs a major
+release. Rule ids and finding codes are permanent. The `git-diff` and `batch` commands are not exported yet; their
+functions may change in minor releases until they are. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## What it checks
 

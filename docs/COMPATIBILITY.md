@@ -13,6 +13,7 @@ before 1.0.0 made no such promise.
 | Rule ids (`AG001` ...) and finding codes (`severity-removed` ...) | yes, permanently | See below. |
 | JSON output (`--json`) | yes, versioned by `outputSchemaVersion` | See below. |
 | GitHub Action inputs and outputs | yes | Same rules as the command-line options. |
+| Library exports listed in the README ("Library API") | yes | Removing an export or changing its signature or result shape incompatibly is a major change; new exports and new optional parameters are minor. Anything not exported from the package entry point is internal. |
 | Text output | no | Written for people. Wording, layout and colours may change in any release. Scripts should use `--json`. |
 | Finding messages and `why` texts | no | Also in JSON: they are explanations, not data. Match on `rule` or `code`. |
 
