@@ -136,8 +136,8 @@ git clone https://github.com/zuhairhalawa/AdvisoryGuard.git
 cd AdvisoryGuard
 npm ci
 npm run build
-npm pack                       # creates advisoryguard-0.3.0.tgz
-npm install --global ./advisoryguard-0.3.0.tgz
+npm pack                       # creates advisoryguard-0.4.0.tgz
+npm install --global ./advisoryguard-0.4.0.tgz
 ```
 
 ## Usage
@@ -264,9 +264,11 @@ and every such finding says why.
 - **One schema engine.** Validation uses Ajv only; the schema was not cross-checked with a second
   JSON Schema implementation. Ajv's raw oneOf/if-then errors are translated into plainer messages.
 - **Tested on real data, not exhaustively.** The test suite includes 11 unmodified GitHub advisories
-  (`test/fixtures/real/`), and the release was also checked against a sample of 350 genuine records
+  (`test/fixtures/real/`). Release 0.3.0 was also checked against a sample of 350 genuine records
   (reviewed and unreviewed, 2019-2026, taken from the start of six month directories, so not a random
-  sample): all validated without errors. It has not been run against the whole database.
+  sample), and release 0.4.0 with the v1.9.3 schema against 210 more (the first 30 of seven month
+  directories, 2021-2026, reviewed and unreviewed): all validated without errors. It has not been run
+  against the whole database.
 - **No registry verification.** AdvisoryGuard cannot tell you whether `@acme/parser` exists on
   npm. It flags renames and asks you to check. Registry lookups are deliberately not implemented
   (the tool is offline by design).
