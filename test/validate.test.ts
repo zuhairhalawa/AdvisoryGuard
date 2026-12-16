@@ -258,6 +258,13 @@ describe("validateAdvisory: invalid documents", () => {
     expect(find(r.findings, "unsafe-url-scheme")).toBeDefined();
   });
 
+  it("rejects data: and vbscript: reference URLs, in any letter case", () => {
+    for (const url of ["data:text/html,<script>alert(1)</script>", "vbscript:msgbox(1)", "VBScript:msgbox(1)"]) {
+      const r = validateAdvisory(edit((d) => (d.references[0].url = url)));
+      expect(find(r.findings, "unsafe-url-scheme", "references[0].url"), url).toBeDefined();
+    }
+  });
+
   it("rejects range events with two keys, unknown keys, or no introduced", () => {
     const two = validateAdvisory(edit((d) => (d.affected[0].ranges[0].events = [{ introduced: "0", fixed: "1" }])));
     expect(find(two.findings, "invalid-event")).toBeDefined();
