@@ -86,8 +86,11 @@ args=("$command" "${files[@]}")
 [ "$command" = diff ] && args+=(--fail-on "$fail_on")
 
 # --- Run -------------------------------------------------------------------------------------------
-report="$RUNNER_TEMP/advisoryguard-report.json"
-text="$RUNNER_TEMP/advisoryguard-report.txt"
+# Each run writes into a new folder of its own, so that a later AdvisoryGuard step in the same job
+# cannot replace the report that an earlier step's `report` output points to.
+out="$(node -p 'require("node:fs").mkdtempSync(require("node:path").join(process.argv[1], "advisoryguard-report-"))' "$RUNNER_TEMP")"
+report="$out/advisoryguard-report.json"
+text="$out/advisoryguard-report.txt"
 
 set +e
 node "$cli" "${args[@]}" --json > "$report"
