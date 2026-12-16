@@ -73,6 +73,8 @@ Project
   part of the published package.
 - The README no longer says that nothing warned the editor in the founding incident, and has a new "How this
   compares" section.
+- The README documents the library API: what the package exports, an example, and that before 1.0 a minor
+  release can change it. The library itself is unchanged.
 
 ## 0.3.0
 
