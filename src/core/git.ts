@@ -177,6 +177,15 @@ export function mergeBase(a: string, b: string, options: GitOptions = {}): strin
 }
 
 /**
+ * The id of the empty tree in the repository's object format. Git knows this tree without storing it. A git
+ * too old to know `--show-object-format` prints the option back, and does not support SHA-256 either.
+ */
+function emptyTree(options: GitOptions): string {
+  const format = git(["rev-parse", "--show-object-format"], options).toString("utf8").trim();
+  return format === "sha256" ? "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" : "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+}
+
+/**
  * Parse the revisions given on the command line, in the forms `git diff` accepts: `A..B` and `A B`
  * compare two commits; `A...B` compares B with the merge base of A and B, which is what a pull request
  * shows. With `staged`, the one optional revision (default `HEAD`) is compared with the index.
@@ -186,7 +195,16 @@ export function parseRange(revs: readonly string[], staged: boolean, options: Gi
     if (revs.length > 1) throw new GitError("--staged compares one revision (default HEAD) with the index; give at most one revision.");
     const rev = revs[0] ?? "HEAD";
     if (rev.includes("..")) throw new GitError("--staged compares one revision with the index; a range cannot be used.");
-    return { base: resolveCommit(rev, options), head: null, mergeBase: false, spec: `${rev} (index)` };
+    try {
+      return { base: resolveCommit(rev, options), head: null, mergeBase: false, spec: `${rev} (index)` };
+    } catch (e) {
+      // Before the first commit, HEAD names a branch that does not exist yet, and rev-parse fails without a
+      // message. git diff --staged then compares the index with the empty tree, and so does this, so that a
+      // pre-commit hook does not block a repository's first commit. A revision that was named must exist.
+      const err = e as GitError;
+      if (revs.length > 0 || err.noGit || err.detail !== "") throw e;
+      return { base: emptyTree(options), head: null, mergeBase: false, spec: "HEAD (index; no commits yet)" };
+    }
   }
   if (revs.length === 2) {
     const [a, b] = revs as [string, string];

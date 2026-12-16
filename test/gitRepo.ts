@@ -17,7 +17,7 @@ export interface TestRepo {
 
 let clock = 0;
 
-export function createRepo(): TestRepo {
+export function createRepo(objectFormat: "sha1" | "sha256" = "sha1"): TestRepo {
   const dir = mkdtempSync(join(tmpdir(), "advisoryguard-git-"));
   const emptyConfig = join(dir, "..", `${dir.split(/[\\/]/).pop() ?? "x"}.gitconfig`);
   writeFileSync(emptyConfig, "");
@@ -32,7 +32,7 @@ export function createRepo(): TestRepo {
   };
   const git = (...args: string[]): string =>
     execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  git("init", "-q", "-b", "main");
+  git("init", "-q", "-b", "main", ...(objectFormat === "sha1" ? [] : [`--object-format=${objectFormat}`]));
   git("config", "commit.gpgsign", "false");
   git("config", "core.autocrlf", "false");
   return {

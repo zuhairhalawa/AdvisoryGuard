@@ -17,7 +17,9 @@ advisoryguard git-diff --staged [<base>] [options] [-- <path>...]
 | `A...B` | the merge base of `A` and `B` with `B`: what a pull request from `B` into `A` changes |
 | `--staged [A]` | `A` (default `HEAD`) with the index: what the next commit would change |
 
-An omitted side of `..` or `...` means `HEAD`, as in git. Revisions are anything `git rev-parse` accepts
+Before a repository's first commit, `--staged` without a revision compares the index with the empty tree, as
+`git diff --staged` does, so every staged file counts as added. An omitted side of `..` or `...` means `HEAD`, as
+in git. Revisions are anything `git rev-parse` accepts
 (branches, tags, commit ids, `HEAD~2`), except that a revision may not start with `-`.
 
 ## Which files

@@ -205,6 +205,44 @@ describe("git-diff --staged", () => {
       r.cleanup();
     }
   });
+
+  // Before the first commit HEAD names a branch that does not exist yet. git diff --staged then compares the
+  // index with the empty tree, and so must the hook, or it would block the first commit of a repository.
+  it.each(["sha1", "sha256"] as const)("with no commit yet (%s), the staged files are compared with the empty tree", (format) => {
+    const r = createRepo(format);
+    try {
+      r.write(ADV, base());
+      r.write(OTHER, edit((d) => (d.id = "")));
+      r.git("add", ADV);
+      const res = cli(["git-diff", "-C", r.dir, "--staged", "--json"]);
+      expect(res.code).toBe(EXIT.OK);
+      const json = JSON.parse(res.out);
+      expect(json.source).toMatchObject({ spec: "HEAD (index; no commits yet)", head: null, base: r.git("hash-object", "-t", "tree", "/dev/null") });
+      expect(json.files).toHaveLength(1);
+      expect(json.files[0]).toMatchObject({ path: ADV, change: "added", status: "clean" });
+      // An invalid staged file still fails the first commit.
+      r.git("add", OTHER);
+      expect(cli(["git-diff", "-C", r.dir, "--staged"]).code).toBe(EXIT.INVALID);
+      // A revision that is named must exist, as in git.
+      expect(cli(["git-diff", "-C", r.dir, "--staged", "HEAD"]).err).toContain('"HEAD" does not name a commit');
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it("a HEAD that names something other than a commit is still an error", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      r.git("add", ADV);
+      writeFileSync(join(r.dir, ".git", "HEAD"), `${r.git("write-tree")}\n`);
+      const res = cli(["git-diff", "-C", r.dir, "--staged"]);
+      expect(res.code).toBe(EXIT.USAGE);
+      expect(res.err).toContain('Cannot resolve "HEAD"');
+    } finally {
+      r.cleanup();
+    }
+  });
 });
 
 describe("git-diff on invalid data", () => {

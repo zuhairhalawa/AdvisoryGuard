@@ -21,7 +21,8 @@ New commands
 - `rules`: list the rules, or explain one.
 - The GitHub Action runs `git-diff` (inputs `base`, `head`, `paths`, `yaml`), and the repository has a hook for
   the pre-commit framework (`.pre-commit-hooks.yaml`, `git-diff --staged`). The hook runs on every commit, so a
-  commit that only deletes an advisory is checked too. Examples for GitHub Actions, GitLab CI and git hooks are
+  commit that only deletes an advisory is checked too, and before a repository's first commit `--staged`
+  compares the index with the empty tree, as `git diff --staged` does. Examples for GitHub Actions, GitLab CI and git hooks are
   in [docs/ci-examples.md](docs/ci-examples.md).
 
 Input
