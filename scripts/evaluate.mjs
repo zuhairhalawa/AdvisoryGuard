@@ -66,13 +66,13 @@ export function parseLabels(text, name = "labels") {
     } catch {
       throw new Error(`${name} line ${i + 1}: not JSON`);
     }
+    if (x.kind !== "missed" && (x.label === null || x.label === undefined)) continue; // a template line not labelled yet
     if (typeof x.pair !== "string" || typeof x.rater !== "string" || x.rater === "") throw new Error(`${name} line ${i + 1}: "pair" and "rater" are required`);
     if (x.kind === "missed") {
       if (x.rule !== null && typeof x.rule !== "string") throw new Error(`${name} line ${i + 1}: "rule" must be a rule id or null`);
       out.push({ kind: "missed", pair: x.pair, rule: x.rule ?? null, rater: x.rater });
       continue;
     }
-    if (x.label === null || x.label === undefined) continue; // not labelled yet
     if (!LABELS.includes(x.label)) throw new Error(`${name} line ${i + 1}: label must be one of ${LABELS.join(", ")}`);
     if (typeof x.rule !== "string" || typeof x.path !== "string") throw new Error(`${name} line ${i + 1}: "rule" and "path" are required`);
     out.push({ kind: "finding", pair: x.pair, rule: x.rule, path: x.path, label: x.label, rater: x.rater });
@@ -190,9 +190,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (cmd === "template") {
     process.stdout.write(template(report) + "\n");
   } else if (cmd === "score") {
-    const labels = args("--labels").flatMap((p) => parseLabels(readFileSync(p, "utf8"), p));
-    const s = score(report, labels);
-    process.stdout.write((process.argv.includes("--json") ? JSON.stringify(s, null, 2) : markdown(s)) + "\n");
+    try {
+      const labels = args("--labels").flatMap((p) => parseLabels(readFileSync(p, "utf8"), p));
+      const s = score(report, labels);
+      process.stdout.write((process.argv.includes("--json") ? JSON.stringify(s, null, 2) : markdown(s)) + "\n");
+    } catch (e) {
+      console.error(e.message);
+      process.exitCode = 3;
+    }
   } else {
     console.error("usage: node scripts/evaluate.mjs template|score --report <batch.json> [--labels <file.jsonl>]... [--json]");
     process.exitCode = 3;

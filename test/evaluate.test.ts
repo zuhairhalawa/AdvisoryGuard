@@ -87,7 +87,8 @@ describe("evaluation harness (harness test on 4 self-labelled findings)", () => 
 
   it("malformed label files name the line", () => {
     expect(() => parseLabels("{", "l.jsonl")).toThrow("l.jsonl line 1: not JSON");
-    expect(() => parseLabels('{"pair":"1"}')).toThrow('"pair" and "rater" are required');
+    expect(() => parseLabels('{"pair":"1","label":"useful"}')).toThrow('"pair" and "rater" are required');
+    expect(parseLabels('{"pair":"1","label":null,"rater":null}')).toEqual([]);
     expect(() => parseLabels('{"pair":"1","rater":"A","label":"maybe","rule":"AG1","path":"p"}')).toThrow("label must be one of useful, noise, wrong");
     expect(() => parseLabels('{"pair":"1","rater":"A","label":"useful"}')).toThrow('"rule" and "path" are required');
     expect(() => parseLabels('{"pair":"1","rater":"A","kind":"missed","rule":5}')).toThrow("rule id or null");
