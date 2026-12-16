@@ -1,9 +1,18 @@
 name: Release
 
-# A version tag runs the checks and uploads the package to npm's stage queue. Nothing becomes public until a
-# maintainer approves it with 2FA on npmjs.com. See docs/RELEASING.md.
+# A version tag runs the checks, signs the tarball, uploads it to npm's stage queue and prepares a draft
+# GitHub release. Nothing becomes public until a maintainer approves the package with 2FA on npmjs.com
+# and then publishes the draft. See docs/RELEASING.md.
 #
-# Pull requests that change this file and manual runs do everything except the upload, as a dry run.
+# Pull requests that change this file and manual runs are dry runs: they build, pack and call
+# `npm stage publish --dry-run` with a throwaway version. They sign nothing, upload nothing and
+# create no release.
+#
+# The work is split so that each job holds only what it needs:
+#   build          reads the repository, runs the project's code and its development dependencies
+#   attest         may sign (id-token) and store an attestation; runs no project code
+#   stage          may identify itself to npm (id-token); runs no project code
+#   draft-release  may write releases (contents); runs no project code
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -11,40 +20,61 @@ on:
     paths: [".github/workflows/release.yml"]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+# A release must not read a cache that another run could have written.
+cache-mode: none
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  stage:
-    name: check and stage on npm
+  build:
+    name: check and pack
     runs-on: ubuntu-latest
-    # Trusted publishing can be tied to this environment, which only a version tag uses.
-    environment: ${{ github.event_name == 'push' && 'npm-release' || '' }}
     permissions:
       contents: read
-      # Lets npm trusted publishing identify this workflow, so no npm token is stored anywhere.
-      id-token: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      dist-tag: ${{ steps.meta.outputs.dist-tag }}
+      tarball: ${{ steps.meta.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      dry-tarball: ${{ steps.dry.outputs.tarball }}
     steps:
       # Actions are pinned to commits because this workflow can upload a release.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Read the version
+        id: meta
         shell: bash
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::package.json version is not a plain semantic version."
+            exit 1
+          fi
           case "$VERSION" in
             *-*) DIST_TAG=next ;;
             *) DIST_TAG=latest ;;
           esac
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "DIST_TAG=$DIST_TAG" >> "$GITHUB_ENV"
-          echo "TARBALL=advisoryguard-$VERSION.tgz" >> "$GITHUB_ENV"
+          {
+            echo "version=$VERSION"
+            echo "dist-tag=$DIST_TAG"
+            echo "tarball=advisoryguard-$VERSION.tgz"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "VERSION=$VERSION"
+            echo "DIST_TAG=$DIST_TAG"
+            echo "TARBALL=advisoryguard-$VERSION.tgz"
+          } >> "$GITHUB_ENV"
           echo "Version $VERSION, dist-tag $DIST_TAG"
 
       - name: Check the tag
@@ -66,57 +96,242 @@ jobs:
             exit 1
           fi
 
+      - name: Check the release documents
+        shell: bash
+        run: |
+          if [ ! -f "docs/release-notes-v$VERSION.md" ]; then
+            echo "::error::docs/release-notes-v$VERSION.md is missing."
+            exit 1
+          fi
+          if ! grep -qxF "## $VERSION" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no \"## $VERSION\" section."
+            exit 1
+          fi
+          if ! grep -qxF "version: $VERSION" CITATION.cff; then
+            echo "::error::CITATION.cff does not say \"version: $VERSION\"."
+            exit 1
+          fi
+
       - run: npm ci
       - run: npm run check
       - run: npm run verify:schema
       - run: npm audit --audit-level=moderate
 
       - name: Pack and test the tarball
+        id: pack
         shell: bash
         run: |
           npm pack --silent
           test -f "$TARBALL"
           node scripts/verify-pack.mjs --tarball "$TARBALL"
+          mkdir release
+          cp "$TARBALL" release/
+          cp "docs/release-notes-v$VERSION.md" release/release-notes.md
+          (cd release && sha256sum "$TARBALL" > SHA256SUMS)
+          SHA256=$(cut -d' ' -f1 release/SHA256SUMS)
           SHA1=$(sha1sum "$TARBALL" | cut -d' ' -f1)
           INTEGRITY="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
+          TAR_SHA256=$(gzip -dc "$TARBALL" | sha256sum | cut -d' ' -f1)
+          NODE_VERSION=$(node --version)
+          NPM_VERSION=$(npm --version)
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
           {
             echo "### advisoryguard@$VERSION"
             echo ""
             echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Built with Node $NODE_VERSION and npm $NPM_VERSION"
             echo "- Dist-tag: \`$DIST_TAG\`"
-            echo "- sha1: \`$SHA1\`"
+            echo "- sha1 (npm calls it shasum): \`$SHA1\`"
             echo "- integrity: \`$INTEGRITY\`"
+            echo "- sha256: \`$SHA256\`"
+            echo "- sha256 of the uncompressed tar stream: \`$TAR_SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
+          # The run summary expires with the run's logs; the release notes keep these facts.
+          {
+            echo ""
+            echo "## Build and verification"
+            echo ""
+            echo "- Built by the release workflow from commit \`$GITHUB_SHA\` with Node $NODE_VERSION and npm $NPM_VERSION."
+            echo "- SHA-256 of \`$TARBALL\`: \`$SHA256\` (also in \`SHA256SUMS\`)."
+            echo "- SHA-256 of its uncompressed tar stream: \`$TAR_SHA256\`."
+            echo "- npm integrity: \`$INTEGRITY\`."
+            echo "- \`$TARBALL.sigstore.json\` is the signed build attestation for the tarball."
+            echo ""
+            echo "How to check the tarball, its attestation and the npm provenance, and how to rebuild it from the"
+            echo "tag: [docs/RELEASING.md](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/RELEASING.md#verify-a-release)."
+          } >> release/release-notes.md
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tarball
-          path: ${{ env.TARBALL }}
+          name: release
+          path: release/
           if-no-files-found: error
 
-      # npm stage needs a newer npm than Node 24 ships with. The version is pinned on purpose.
-      - name: Install the npm version that can stage
-        run: npm install --global npm@11.21.2
-
-      - name: Dry run of the upload
+      # npm refuses even a dry run for a version it already has, and main is on one between releases.
+      # So the dry run uses a version that can never exist. The change stays on this runner.
+      - name: Pack a throwaway version for the dry run
+        id: dry
         if: github.event_name != 'push'
         shell: bash
-        # npm refuses even a dry run for a version it already has, and main is on one between releases.
-        # So this uses a version that can never exist. The change stays on this runner.
         run: |
           DRY_VERSION="$VERSION-dryrun.$GITHUB_RUN_ID"
           npm version "$DRY_VERSION" --no-git-tag-version --ignore-scripts
           npm pack --silent --ignore-scripts
-          npm stage publish "./advisoryguard-$DRY_VERSION.tgz" --access public --tag next --dry-run
-          echo "Dry run only, as $DRY_VERSION. Nothing was uploaded." >> "$GITHUB_STEP_SUMMARY"
+          mkdir dry-run
+          mv "advisoryguard-$DRY_VERSION.tgz" dry-run/
+          echo "tarball=advisoryguard-$DRY_VERSION.tgz" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'push'
+        with:
+          name: dry-run
+          path: dry-run/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Signs a statement that this workflow run, at this commit, produced the tarball. The statement is
+  # stored by GitHub (check it with `gh attestation verify`) and its signed bundle is attached to
+  # the release so that it can also be checked offline.
+  attest:
+    name: attest the tarball
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets the job obtain a short-lived signing certificate from Sigstore.
+      id-token: write
+      # Lets the job store the attestation with the repository.
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: release/${{ needs.build.outputs.tarball }}
+      - name: Keep the signed bundle
+        shell: bash
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          TARBALL: ${{ needs.build.outputs.tarball }}
+        run: |
+          mkdir signature
+          cp "$BUNDLE" "signature/$TARBALL.sigstore.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signature
+          path: signature/
+          if-no-files-found: error
+
+  stage:
+    name: stage on npm
+    needs: build
+    runs-on: ubuntu-latest
+    # Trusted publishing is tied to this environment, which only a version tag uses.
+    environment: ${{ github.event_name == 'push' && 'npm-release' || '' }}
+    permissions:
+      # Lets npm trusted publishing identify this workflow, so no npm token is stored anywhere.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name != 'push'
+        with:
+          name: dry-run
+          path: dry-run
+      # No npm is installed from the registry here: Node 24 ships one that can stage. The registry and
+      # the disabled cache follow npm's trusted-publishing example (https://docs.npmjs.com/trusted-publishers).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Check the tarball and the npm version
+        shell: bash
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$EXPECTED_SHA256  release/$TARBALL" | sha256sum --check --strict
+          # `npm stage` needs npm 11.15.0 or later (https://docs.npmjs.com/staged-publishing).
+          NPM_VERSION=$(npm --version)
+          IFS=. read -r NPM_MAJOR NPM_MINOR _ <<< "$NPM_VERSION"
+          if [ "$NPM_MAJOR" -lt 11 ] || { [ "$NPM_MAJOR" -eq 11 ] && [ "$NPM_MINOR" -lt 15 ]; }; then
+            echo "::error::npm $NPM_VERSION cannot stage a package; 11.15.0 or later is needed."
+            exit 1
+          fi
+          echo "npm $NPM_VERSION"
+
+      - name: Dry run of the upload
+        if: github.event_name != 'push'
+        shell: bash
+        env:
+          DRY_TARBALL: ${{ needs.build.outputs.dry-tarball }}
+        run: |
+          npm stage publish "./dry-run/$DRY_TARBALL" --access public --tag next --dry-run
+          echo "Dry run only, as $DRY_TARBALL. Nothing was uploaded." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload to the npm stage queue
         if: github.event_name == 'push'
         shell: bash
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+          DIST_TAG: ${{ needs.build.outputs.dist-tag }}
         run: |
-          npm stage publish "./$TARBALL" --access public --tag "$DIST_TAG" --provenance
+          npm stage publish "./release/$TARBALL" --access public --tag "$DIST_TAG" --provenance
           {
-            echo ""
-            echo "Staged, not public. Compare the sha1 above, then approve at"
-            echo "https://www.npmjs.com/settings/zuhairhalawa/staged-packages"
+            echo "Staged, not public. Compare the sha1 in the build job's summary with the staged"
+            echo "package, then approve at https://www.npmjs.com/settings/zuhairhalawa/staged-packages"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Prepares the GitHub release as a draft with the tarball, its checksum file and its signed bundle.
+  # A maintainer publishes it after the package is live on npm.
+  draft-release:
+    name: draft the GitHub release
+    if: github.event_name == 'push'
+    needs: [build, attest, stage]
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed to create the draft release and attach its files.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signature
+          path: release
+      - name: Create the draft
+        shell: bash
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TARBALL: ${{ needs.build.outputs.tarball }}
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. Nothing was changed."
+            exit 1
+          fi
+          FLAGS=(--draft --verify-tag)
+          case "$VERSION" in
+            *-*) FLAGS+=(--prerelease) ;;
+          esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${FLAGS[@]}" \
+            --title "AdvisoryGuard $TAG" --notes-file release-notes.md \
+            "$TARBALL" SHA256SUMS "$TARBALL.sigstore.json"
+          {
+            echo "Draft release created for $TAG with the tarball, SHA256SUMS and the signed bundle."
+            echo "Publish it only after advisoryguard@$VERSION is live on npm."
           } >> "$GITHUB_STEP_SUMMARY"
