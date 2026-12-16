@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased (1.0.0)
+## 0.5.0
+
+This release adds git and batch modes, YAML input and permanent rule ids. Nothing was removed or renamed, every
+exit code keeps its meaning, and `outputSchemaVersion` stays 1. Three things are reported less strictly than in
+0.4.1 (see "Changed" below). CVSS v4.0 vectors are still compared metric by metric only; no v4.0 score is
+computed. See the
+[release notes](https://github.com/zuhairhalawa/AdvisoryGuard/blob/main/docs/release-notes-v0.5.0.md).
 
 New commands
 
 - `git-diff`: compare every changed advisory file between two git revisions (`A..B`, `A B`), against a merge
   base (`A...B`, what a pull request changes) or against the index (`--staged`), reading files from git objects
-  with no checkout and no network. See [docs/git-mode.md](docs/git-mode.md).
+  with no checkout and no network. See [docs/git-mode.md](docs/git-mode.md). On Windows, `git` is looked up only
+  in the absolute directories on `PATH`, never in the current directory, so a `git.exe` inside the repository
+  being checked is not run.
 - `batch`: compare two directory snapshots, or a list of before/after pairs, with a summary and per-file
   results. See [docs/batch-mode.md](docs/batch-mode.md).
 - `rules`: list the rules, or explain one.
@@ -19,6 +27,16 @@ Input
 - YAML: `.yaml` and `.yml` files are read as YAML 1.2 (core schema), for databases such as the PyPA advisory
   database that keep OSV records in YAML. `git-diff` and `batch` include them with `--yaml`. New runtime
   dependency: [`yaml`](https://github.com/eemeli/yaml) (ISC, no dependencies).
+- YAML files may be at most 1 MiB (JSON files may still be 25 MB), and aliases may repeat at most 10,000 values in
+  total, because the YAML parser needs far more memory per byte than `JSON.parse`. Both are reported as
+  `AG007 invalid-yaml`. The largest of the 7,952 PyPA records was 36 kB on 2026-12-16.
+
+Changed
+
+- `validate` and `diff` read files ending in `.yaml` or `.yml` as YAML. 0.4.1 read them as JSON and reported
+  `invalid-json` (exit 2).
+- `AG154 invalid-github-severity` and `AG239 reference-url-corrected`: see "Rules". Both make a run less strict,
+  never more.
 
 Rules
 
@@ -45,6 +63,13 @@ Tests
   development only) generate valid records and check that removing any non-empty value anywhere needs review or
   makes the record invalid, that reordering keys changes nothing, that parsing never throws, that YAML round-trips,
   and that batch results do not depend on file order. The seed is fixed; `FC_SEED` and `FC_RUNS` explore more.
+
+Library
+
+- New exports `formatOf`, `RULES` and `findRule`, and the types `InputFormat`, `Rule` and `RuleGroup`.
+- `validateText(text, format?)` and `parseAdvisoryText(text, format?)` take an optional format (`"json"`, the
+  default, or `"yaml"`). `validateFile` and `diffFiles` read `.yaml` and `.yml` files as YAML, and
+  `AnalyzeOptions` has an optional `formats`. Calls written for 0.4.1 behave as before for JSON files.
 
 Output
 

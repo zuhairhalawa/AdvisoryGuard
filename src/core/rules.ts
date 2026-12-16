@@ -34,7 +34,7 @@ const W: Level[] = ["warning"];
 const R: Level[] = ["review"];
 const I: Level[] = ["info"];
 
-function rule(id: string, code: string, group: RuleGroup, levels: Level[], summary: string, detail: string, since = "1.0.0"): Rule {
+function rule(id: string, code: string, group: RuleGroup, levels: Level[], summary: string, detail: string, since = "0.5.0"): Rule {
   return { id, code, group, levels, summary, detail, since };
 }
 
@@ -122,7 +122,7 @@ export const RULES: readonly Rule[] = [
   rule("AG234", "versions-removed", "diff", R, "Explicitly listed affected versions were removed.", "Those versions stop being flagged unless a range covers them."),
   rule("AG235", "versions-added", "diff", R, "Explicitly listed affected versions were added.", "Those versions are now flagged as vulnerable."),
   rule("AG236", "sibling-package-unchanged", "diff", R, "A range end changed for one package but not for another that had the same version data.", "Packages in one advisory often share a fix and then need the same change. If they really differ, allow the rule."),
-  rule("AG239", "reference-url-corrected", "diff", I, "A reference URL was corrected to another spelling of the same address.", "For example a scheme added, http changed to https, a misspelt scheme fixed, or surrounding punctuation, a leading www. or a trailing slash removed. The finding shows both spellings. A change that makes a URL worse (https to http, a scheme removed, punctuation added) or points somewhere else is still reference-removed and reference-added.", "1.0.0"),
+  rule("AG239", "reference-url-corrected", "diff", I, "A reference URL was corrected to another spelling of the same address.", "For example a scheme added, http changed to https, a misspelt scheme fixed, or surrounding punctuation, a leading www. or a trailing slash removed. The finding shows both spellings. A change that makes a URL worse (https to http, a scheme removed, punctuation added) or points somewhere else is still reference-removed and reference-added.", "0.5.0"),
   rule("AG240", "reference-removed", "diff", R, "A reference was removed.", "References document the advisory's sources and fixes; deleting one loses provenance."),
   rule("AG241", "reference-added", "diff", I, "A reference was added.", "Adding a reference loses nothing."),
   rule("AG242", "reference-type-changed", "diff", I, "A reference's type changed.", "The URL stays; only its label changed."),

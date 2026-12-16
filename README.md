@@ -140,8 +140,8 @@ git clone https://github.com/zuhairhalawa/AdvisoryGuard.git
 cd AdvisoryGuard
 npm ci
 npm run build
-npm pack                       # creates advisoryguard-0.4.1.tgz
-npm install --global ./advisoryguard-0.4.1.tgz
+npm pack                       # creates advisoryguard-0.5.0.tgz
+npm install --global ./advisoryguard-0.5.0.tgz
 ```
 
 ## Usage
@@ -225,10 +225,11 @@ full list, with one page per rule, is in [docs/rules/](docs/rules/README.md) (se
 
 ### GitHub Action
 
-The repository is also a GitHub Action that runs `validate` or `diff` and fails the step like the CLI does:
+The repository is also a GitHub Action that runs `validate`, `diff` or `git-diff` and fails the step like the CLI
+does:
 
 ```yaml
-- uses: zuhairhalawa/AdvisoryGuard@v0.4.1   # better: the full commit SHA of the release
+- uses: zuhairhalawa/AdvisoryGuard@v0.5.0   # better: the full commit SHA of the release
   with:
     command: diff
     before: ${{ runner.temp }}/before.json
@@ -307,9 +308,11 @@ Findings can contain text taken from the advisory. The CLI escapes control and i
 prints a report (see "Security notes"); the library returns that text unescaped, so escape it yourself before
 printing it to a terminal.
 
-Stability: from 1.0, the exports above follow semantic versioning: removing or changing one needs a major
-release. Rule ids and finding codes are permanent. The `git-diff` and `batch` commands are not exported yet; their
-functions may change in minor releases until they are. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+Stability: rule ids and finding codes are permanent from 0.5.0. The exports above follow semantic versioning from
+1.0.0: removing or changing one then needs a major release. Before 1.0.0, a minor release (for example 0.6.0) can
+still change them; every such change is listed in `CHANGELOG.md`. The `git-diff` and `batch` commands are not
+exported yet; their functions may change in minor releases until they are. See
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## What it checks
 

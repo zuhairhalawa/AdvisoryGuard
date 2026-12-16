@@ -1,8 +1,12 @@
 # Compatibility policy
 
 AdvisoryGuard follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) from version 1.0.0. This
-page says what counts as the public interface, and which kind of release may change each part of it. Releases
-before 1.0.0 made no such promise.
+page says what counts as the public interface, and which kind of release may change each part of it.
+
+Rule ids and finding codes are permanent from 0.5.0, the first release with rule ids (see "Rule ids and finding
+codes" below). The rest of this policy applies from 1.0.0: before it, a minor release (0.x.0) may still change
+commands, options, exit codes, JSON output, Action inputs and library exports, and the changelog lists every such
+change. Releases before 0.5.0 made no promise.
 
 ## What is stable
 
