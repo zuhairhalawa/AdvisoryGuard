@@ -1,0 +1,67 @@
+name: Scorecard
+
+# Runs OpenSSF Scorecard and publishes the result, so that the score at
+# https://scorecard.dev/viewer/?uri=github.com/zuhairhalawa/AdvisoryGuard is measured, not claimed.
+#
+# The Scorecard API rejects results from a workflow that breaks its rules
+# (https://github.com/ossf/scorecard-action#workflow-restrictions). Keep these when editing:
+#   - no top-level env or defaults, and no write permission at the top level;
+#   - only the analysis job may have id-token: write;
+#   - that job has no env, defaults, container or services, runs on an Ubuntu hosted runner,
+#     and uses only actions/checkout, actions/upload-artifact, github/codeql-action/upload-sarif,
+#     ossf/scorecard-action and step-security/harden-runner. No run steps.
+on:
+  # Re-scores when branch rules change. Only the default branch is supported.
+  branch_protection_rule:
+  # Weekly, so that the Maintained check stays current.
+  schedule:
+    - cron: "37 5 * * 2"
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+# This workflow never needs the Actions cache.
+cache-mode: none
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    # Scorecard only supports the default branch.
+    if: ${{ github.event.repository.default_branch == github.ref_name }}
+    permissions:
+      # Upload the SARIF file to code scanning.
+      security-events: write
+      # Sign the result that is published to api.scorecard.dev.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          # Fail the run when the Scorecard API rejects the result, instead of only warning.
+          fail_on_publish_error: true
+
+      - name: Keep the SARIF file with the run
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 5
+
+      - name: Upload to code scanning
+        if: ${{ always() }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: results.sarif

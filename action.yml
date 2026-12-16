@@ -1,0 +1,74 @@
+name: AdvisoryGuard
+description: >-
+  Validate an OSV security advisory against the OSV schema, or diff two versions of one and flag removed
+  CVSS vectors, ranges, references and other risky changes. Offline and deterministic.
+author: zuhairhalawa
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  command:
+    description: "What to run: validate (one advisory file) or diff (two versions of one advisory)."
+    required: true
+  file:
+    description: "validate: path to the OSV JSON advisory to check."
+    required: false
+    default: ""
+  before:
+    description: "diff: path to the advisory before the edit."
+    required: false
+    default: ""
+  after:
+    description: "diff: path to the advisory after the edit."
+    required: false
+    default: ""
+  allow:
+    description: >-
+      Comma-separated finding codes to acknowledge as intended, such as package-renamed. They are still
+      listed but no longer fail the step. Never hides invalid data.
+    required: false
+    default: ""
+  fail-on:
+    description: "diff only: review (default) fails on changes that need review; invalid fails only on invalid data."
+    required: false
+    default: review
+  version:
+    description: >-
+      Exact advisoryguard npm version to run, such as 0.4.0. Default: the version of this action's own
+      release, so that @v0.4.0 runs 0.4.0.
+    required: false
+    default: ""
+  cli-tarball:
+    description: >-
+      Path to a local advisoryguard .tgz to run instead of a version from npm. Meant for testing unreleased
+      code; registry signatures are not checked for it.
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: "The CLI exit code: 0 clean, 1 needs review, 2 invalid advisory data, 3 usage error or unreadable file."
+    value: ${{ steps.run.outputs.exit-code }}
+  status:
+    description: "clean, review, invalid, or error."
+    value: ${{ steps.run.outputs.status }}
+  report:
+    description: "Path to the JSON report (outputSchemaVersion 1), for later steps or an artifact upload."
+    value: ${{ steps.run.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        AG_COMMAND: ${{ inputs.command }}
+        AG_FILE: ${{ inputs.file }}
+        AG_BEFORE: ${{ inputs.before }}
+        AG_AFTER: ${{ inputs.after }}
+        AG_ALLOW: ${{ inputs.allow }}
+        AG_FAIL_ON: ${{ inputs.fail-on }}
+        AG_VERSION: ${{ inputs.version }}
+        AG_CLI_TARBALL: ${{ inputs.cli-tarball }}
+      run: bash "$GITHUB_ACTION_PATH/action/run.sh"

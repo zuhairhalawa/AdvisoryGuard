@@ -5,9 +5,13 @@ Catch accidental data loss and risky metadata changes **before** you submit an e
 [OSV](https://ossf.github.io/osv-schema/) record.
 
 AdvisoryGuard exists because of a real class of mistake: correcting a **package name** in an
-advisory through the web UI silently removed the advisory's **CVSS severity vector**. Nothing
-warned the editor. AdvisoryGuard compares the advisory JSON before and after your edit and tells
-you exactly what disappeared, what changed, and why it deserves a second look.
+advisory through the web form silently removed the advisory's **CVSS severity vector**. Other
+contributors have reported the same kind of loss
+([#9628](https://github.com/github/advisory-database/issues/9628),
+[#11419](https://github.com/github/advisory-database/issues/11419)). The automated Copilot review on
+advisory pull requests sometimes points such a loss out and sometimes does not. AdvisoryGuard is a
+deterministic, offline complement: it compares the advisory JSON before and after your edit and tells
+you, the same way every time, exactly what disappeared, what changed, and why it deserves a second look.
 
 - Offline. The CLI has no network code at all (no telemetry, no API keys); the packaged CLI is
   tested with networking blocked. Free to run.
@@ -132,8 +136,8 @@ git clone https://github.com/zuhairhalawa/AdvisoryGuard.git
 cd AdvisoryGuard
 npm ci
 npm run build
-npm pack                       # creates advisoryguard-0.3.0.tgz
-npm install --global ./advisoryguard-0.3.0.tgz
+npm pack                       # creates advisoryguard-0.4.0.tgz
+npm install --global ./advisoryguard-0.4.0.tgz
 ```
 
 ## Usage
@@ -155,6 +159,11 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 | `--fail-on review\|invalid` | `diff` only. `review` (default) exits 1 on review findings; `invalid` only fails for invalid data. |
 | `--no-color` | Disable color (also honors `NO_COLOR`; `FORCE_COLOR` forces it). |
 
+Finding codes have no separate reference page yet: every report prints each finding's code (`findings[].code` in
+JSON output), and the full set is defined where the findings are raised, in
+[`src/core/load.ts`](src/core/load.ts), [`src/core/validate.ts`](src/core/validate.ts) and
+[`src/core/diff/`](src/core/diff/).
+
 ### Exit codes
 
 | Code | Meaning |
@@ -170,18 +179,83 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 - run: npx advisoryguard diff advisories/before.json advisories/after.json --allow package-renamed
 ```
 
+### GitHub Action
+
+The repository is also a GitHub Action that runs `validate` or `diff` and fails the step like the CLI does:
+
+```yaml
+- uses: zuhairhalawa/AdvisoryGuard@v0.4.0   # better: the full commit SHA of the release
+  with:
+    command: diff
+    before: ${{ runner.temp }}/before.json
+    after: advisories/GHSA-xxxx-xxxx-xxxx.json
+```
+
+Inputs, outputs, what it downloads and a complete pull-request workflow are in
+[docs/github-action.md](docs/github-action.md).
+
 ### JSON output
 
 `--json` prints a stable object (`outputSchemaVersion: 1`) with `status` (`clean|review|invalid`),
 `summary`, `findings[]` (`code`, `level`, `path`, `message`, `why`, `before`, `after`),
 per-document `validation`, and `exitCode`.
 
+### Library API
+
+The package can also be imported as an ES module (Node.js 20 or newer). The CLI is a thin layer over
+`validateFile` and `diffFiles`. All functions are synchronous and never write; only `validateFile`, `diffFiles` and
+`readAdvisoryFile` read files. The TypeScript declarations ship in the package.
+
+```js
+import { diffFiles, validateFile } from "advisoryguard";
+
+const check = validateFile("after.json");
+console.log(check.valid, check.findings.map((f) => `${f.level} ${f.code}`));
+
+const result = diffFiles("before.json", "after.json", { allow: ["package-renamed"] });
+console.log(result.status, result.counts, result.acknowledged);
+```
+
+With the quick demo's files (`test/fixtures/regression-before.json` as `before.json`,
+`regression-after-bug.json` as `after.json`), this prints:
+
+```text
+true [ 'warning no-severity' ]
+review { error: 0, review: 2, warning: 0, info: 1 } 1
+```
+
+| Export | Purpose |
+| --- | --- |
+| `validateFile(path)`, `validateText(text)` | Validate one advisory, as `advisoryguard validate` does. Returns a `ValidationResult`: `valid`, `schemaVersion`, `findings`. |
+| `diffFiles(beforePath, afterPath, options?)`, `diffTexts(beforeText, afterText, options?)` | Compare two versions, as `advisoryguard diff` does. `options.allow` takes review codes to acknowledge, as `--allow` does. Returns a `DiffResult`: `status` (`clean`, `review` or `invalid`), `identical`, `advisoryId`, `findings` (sorted by level), `before` and `after` (each a `ValidationResult`), `counts` (per level, without acknowledged findings) and `acknowledged`. |
+| `validateAdvisory(data, duplicateKeys?)` | Validate an already parsed object. Returns a `ValidationResult`. |
+| `diffAdvisories(before, after)` | Compare two already parsed objects. Returns the findings only: no validation, sorting, allow list or status. |
+| `readAdvisoryFile(path)` | Read a file as UTF-8 text, up to 25 MB. |
+| `parseAdvisoryText(text)` | Parse JSON text, detecting duplicate keys. Returns `{ ok: true, data, duplicateKeys }` or `{ ok: false, finding }`. |
+| `AdvisoryIoError` | Thrown by `readAdvisoryFile`, `validateFile` and `diffFiles` when a file is missing, not a regular file, too large or unreadable; `path` names the file. |
+| `parseCvss(vector, expected?)` | Parse and check a CVSS v2, v3.0, v3.1 or v4.0 vector; `expected` (`"2"`, `"3"` or `"4"`) requires that major version. Returns `{ ok: true, value: { version, metrics } }` or `{ ok: false, error }`. |
+| `cvss3BaseScore(parsed)` | CVSS v3.x base score of a parsed vector, or `null` for other versions. |
+| `VERSION` | The package version. |
+| Types | `ValidationResult`, `DiffResult`, `DiffStatus`, `Finding`, `Level`, `JsonObject`, `JsonValue`, `AnalyzeOptions`. |
+
+Malformed JSON is not thrown: it comes back as an `error` finding such as `invalid-json`. `status` is `invalid`
+only when the edited (`after`) advisory is invalid; if `before` is invalid there is nothing to compare and
+`findings` is empty, so check `before.valid` as well.
+
+Findings can contain text taken from the advisory. The CLI escapes control and invisible characters in it when it
+prints a report (see "Security notes"); the library returns that text unescaped, so escape it yourself before
+printing it to a terminal.
+
+Stability: AdvisoryGuard uses semantic versioning. Before 1.0, a minor release (for example 0.5.0) can change the
+library API, as it can change finding codes; every such change is listed in `CHANGELOG.md`.
+
 ## What it checks
 
 **validate** - checks the record against the official OSV schema
-([`ossf/osv-schema`](https://github.com/ossf/osv-schema) `validation/schema.json`, release **v1.9.2**,
-commit `c8a57bd`, Apache-2.0, vendored unmodified in `vendor/osv-schema/`). That means, among other
+([`ossf/osv-schema`](https://github.com/ossf/osv-schema) `validation/schema.json`, release **v1.9.3**,
+commit `256a65f`, Apache-2.0, vendored unmodified in `vendor/osv-schema/`). That means, among other
 things: required `id`/`modified`; `id` must carry a registered database prefix (`GHSA-`, `CVE-`, ...);
+`id`, `aliases`, `related` and `upstream` may contain only letters, digits and `:`, `_`, `.`, `-` (new in schema v1.9.3);
 `affected[].package.ecosystem` must be a listed ecosystem (case-sensitive); range events must have
 exactly one key, include `introduced`, and not combine `fixed` with `last_affected`; GIT ranges need a
 `repo` and full commit hashes; severity vectors must match the CVSS v2/v3/v4 syntax of their `type`;
@@ -220,18 +294,35 @@ the indexes in paths:
 A change is never declared "wrong" - `review` means "a human should confirm this was intended",
 and every such finding says why.
 
+## How this compares
+
+- **Linting one record:** use the OpenSSF
+  [OSV linter](https://github.com/ossf/osv-schema/tree/main/tools/osv-linter). It has stable rule IDs, can check
+  that packages and versions exist in their registries, and already runs in the CI of several advisory
+  databases. AdvisoryGuard's `validate` covers the OSV schema plus a few offline checks (complete CVSS base
+  metrics, real calendar dates, duplicate JSON keys, leading zeros) and exists mainly so that `diff` never
+  compares invalid data. The two can run side by side.
+- **Reviewing an edit:** AdvisoryGuard's `diff` compares two versions of the same record field by field and
+  names what was lost or changed. That is its main purpose. No other tool that compares two versions of one
+  advisory this way was found when this section was written (December 2026).
+- **Reviews by people or by an AI reviewer** see the change in context and can judge whether it is right.
+  AdvisoryGuard cannot; it gives the same answer for the same two files every time, offline, so that a
+  removed vector or range is never missed silently. It is a complement, not a replacement.
+
 ## Limitations (please read)
 
 - **One schema version.** Every record is validated against the single bundled schema (OSV
-  v1.9.2), whatever `schema_version` it declares. It does not track upstream automatically; update
+  v1.9.3), whatever `schema_version` it declares. It does not track upstream automatically; update
   with `npm run update:schema -- <tag>` and re-run the tests. `npm run verify:schema` (needs network)
   proves the vendored file is byte-identical to upstream at the pinned commit.
 - **One schema engine.** Validation uses Ajv only; the schema was not cross-checked with a second
   JSON Schema implementation. Ajv's raw oneOf/if-then errors are translated into plainer messages.
 - **Tested on real data, not exhaustively.** The test suite includes 11 unmodified GitHub advisories
-  (`test/fixtures/real/`), and the release was also checked against a sample of 350 genuine records
+  (`test/fixtures/real/`). Release 0.3.0 was also checked against a sample of 350 genuine records
   (reviewed and unreviewed, 2019-2026, taken from the start of six month directories, so not a random
-  sample): all validated without errors. It has not been run against the whole database.
+  sample), and release 0.4.0 with the v1.9.3 schema against 210 more (the first 30 of seven month
+  directories, 2021-2026, reviewed and unreviewed): all validated without errors. It has not been run
+  against the whole database.
 - **No registry verification.** AdvisoryGuard cannot tell you whether `@acme/parser` exists on
   npm. It flags renames and asks you to check. Registry lookups are deliberately not implemented
   (the tool is offline by design).
@@ -306,9 +397,14 @@ all three systems. See `CHANGELOG.md` for what has been verified for each releas
 ```sh
 npm ci
 npm run check         # typecheck + lint + tests + build (needs Node >= 22.12 for the test runner)
+npm run coverage      # tests with coverage of src/; fails below the floor in vitest.config.ts
 npm run verify:pack   # pack, install into a fresh temp project, run the installed CLI offline
 npm run verify:schema # (network) vendored OSV schema == upstream at the pinned commit
 ```
+
+How to contribute, the testing policy and the review process: [CONTRIBUTING.md](CONTRIBUTING.md).
+Security reports: [SECURITY.md](SECURITY.md). Governance: [GOVERNANCE.md](GOVERNANCE.md).
+How releases are made and how to verify one: [docs/RELEASING.md](docs/RELEASING.md).
 
 Third-party material: see `THIRD_PARTY_NOTICES.md` (OSV schema: Apache-2.0; test data: CC BY 4.0).
 

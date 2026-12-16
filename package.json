@@ -1,6 +1,6 @@
 {
   "name": "advisoryguard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Detect accidental data loss and risky metadata changes (e.g. deleted CVSS vectors) when editing OSV / GitHub Security Advisory records.",
   "keywords": [
     "osv",
@@ -52,6 +52,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
     "verify:pack": "node scripts/verify-pack.mjs",
     "verify:schema": "node scripts/osv-schema.mjs verify",
     "update:schema": "node scripts/osv-schema.mjs update",
@@ -67,6 +68,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^5.0.5",
     "eslint": "^10.13.0",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.0.0",

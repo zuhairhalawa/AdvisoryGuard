@@ -169,6 +169,13 @@ function mapAjvError(err: ErrorObject, data: JsonObject): Finding | null {
         `id ${JSON.stringify(isString(inst) ? shorten(inst, 40) : inst)} does not start with a database prefix registered in the OSV schema (for example GHSA-, CVE-, PYSEC-, or x_ for custom ids).`,
       );
     }
+    if (sp.endsWith("$defs/idFormat/pattern")) {
+      return err2(
+        "invalid-identifier-characters",
+        path,
+        `${where} ${JSON.stringify(isString(inst) ? shorten(inst, 40) : inst)} contains characters the OSV schema does not permit in identifiers (allowed: letters, digits, ":", "_", "." and "-").`,
+      );
+    }
     if (sp.endsWith("$defs/timestamp/pattern")) {
       return err2("invalid-timestamp", path, `${where} must be an RFC 3339 UTC timestamp such as 2024-01-31T12:00:00Z.`);
     }

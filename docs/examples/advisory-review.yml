@@ -1,0 +1,84 @@
+# Example workflow: review every OSV advisory changed in a pull request with AdvisoryGuard.
+# Copy it to .github/workflows/ in a repository that keeps advisories as JSON files under advisories/.
+#
+# - A modified advisory is compared with its version on the base branch (diff).
+# - An added advisory is checked on its own (validate).
+#
+# Pin AdvisoryGuard to the full commit SHA of the release you have checked, as done for checkout here,
+# rather than to the tag.
+name: Advisory review
+
+on:
+  pull_request:
+    paths: ["advisories/**.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    name: list changed advisories
+    runs-on: ubuntu-latest
+    outputs:
+      modified: ${{ steps.list.outputs.modified }}
+      added: ${{ steps.list.outputs.added }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: list
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          list() {
+            git diff --name-only --diff-filter="$1" "$BASE_SHA" "$HEAD_SHA" -- 'advisories/*.json' | jq -R . | jq -cs .
+          }
+          echo "modified=$(list M)" >> "$GITHUB_OUTPUT"
+          echo "added=$(list A)" >> "$GITHUB_OUTPUT"
+
+  diff:
+    name: diff ${{ matrix.file }}
+    needs: changed
+    if: needs.changed.outputs.modified != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.changed.outputs.modified) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Keep the version from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FILE: ${{ matrix.file }}
+        run: git show "$BASE_SHA:$FILE" > "$RUNNER_TEMP/before.json"
+      - uses: zuhairhalawa/AdvisoryGuard@v0.4.0
+        with:
+          command: diff
+          before: ${{ runner.temp }}/before.json
+          after: ${{ matrix.file }}
+          # Acknowledge review findings for changes your project makes on purpose, for example:
+          # allow: package-renamed
+
+  validate:
+    name: validate ${{ matrix.file }}
+    needs: changed
+    if: needs.changed.outputs.added != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.changed.outputs.added) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zuhairhalawa/AdvisoryGuard@v0.4.0
+        with:
+          command: validate
+          file: ${{ matrix.file }}

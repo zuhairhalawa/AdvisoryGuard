@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.4.0
+
+This release updates the vendored OSV schema, adds a GitHub Action, and is the first release meant to be built,
+signed and uploaded by the release workflow. No finding code changed, and no `diff` result changes unless an
+identifier breaks the new schema rule below. See the
+[release notes](https://github.com/zuhairhalawa/AdvisoryGuard/blob/main/docs/release-notes-v0.4.0.md).
+
+Validation
+
+- The vendored OSV schema is now v1.9.3 (was v1.9.2). `id`, `aliases`, `related` and `upstream` may contain only
+  letters, digits and `:`, `_`, `.`, `-`. Anything else is a new error, `invalid-identifier-characters`, and
+  `validate` exits 2. A `diff` whose edited file breaks this rule also exits 2.
+- The ecosystems `Raspberry Pi OS`, `Liberica JDK` and `Liberica NIK` and the id prefixes `GRADLE-` and `RPI-` are
+  now accepted.
+
+GitHub Action
+
+- New: the repository is a GitHub Action (`uses: zuhairhalawa/AdvisoryGuard@v0.4.0`) that runs `validate` or
+  `diff`, with outputs for the exit code, the status and the JSON report. It installs the exact npm version of
+  its release and checks registry signatures and provenance. See `docs/github-action.md`.
+
+Releases
+
+- Built by the release workflow on GitHub-hosted runners and published to npm with provenance. The GitHub
+  release carries the tarball, a `SHA256SUMS` file and a signed build attestation. `docs/RELEASING.md` says how
+  to verify all of them and how to rebuild the tarball from the tag.
+
+Project
+
+- New `CONTRIBUTING.md` with a written testing policy, `CODE_OF_CONDUCT.md` (Contributor Covenant 3.0),
+  `GOVERNANCE.md`, `CITATION.cff`, an issue form and a pull request template. `SECURITY.md` now lists supported
+  versions, best-effort response aims and the disclosure policy.
+- CI measures coverage and fails below a floor set just under the measured values (statements 95.18%, branches
+  87.52%, functions 100%, lines 96.96%). CodeQL, OpenSSF Scorecard and Dependabot are configured, and every
+  action is pinned to a full commit SHA.
+- Development dependencies updated for advisories in `cross-spawn`, `minimatch` and `semver`. None of them is
+  part of the published package.
+- The README no longer says that nothing warned the editor in the founding incident, and has a new "How this
+  compares" section.
+- The README documents the library API: what the package exports, an example, and that before 1.0 a minor
+  release can change it. The library itself is unchanged.
+
 ## 0.3.0
 
 This release changes finding codes and allow-list coverage, but not which edits need review when no allow list is
