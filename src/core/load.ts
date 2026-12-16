@@ -43,6 +43,11 @@ export function formatOf(path: string | null | undefined): InputFormat {
  * are accepted, even if the file grows after the check.
  */
 export function readAdvisoryFile(path: string): string {
+  return readAdvisoryBytes(path).toString("utf8");
+}
+
+/** The bytes of a file, with the same checks and limit as {@link readAdvisoryFile}. */
+export function readAdvisoryBytes(path: string): Buffer {
   let fd: number;
   try {
     // O_NONBLOCK lets a named pipe be opened (and then refused) without waiting for a writer. It
@@ -73,7 +78,7 @@ export function readAdvisoryFile(path: string): string {
       if (n === 0) break;
       total += n;
     }
-    return buf.toString("utf8", 0, total);
+    return buf.subarray(0, total);
   } finally {
     closeSync(fd);
   }

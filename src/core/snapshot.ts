@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { isAdvisoryFileName, pairMovedFiles } from "./batch.js";
 import type { BatchItem } from "./batch.js";
-import { AdvisoryIoError, readAdvisoryFile } from "./load.js";
+import { AdvisoryIoError, readAdvisoryBytes, readAdvisoryFile } from "./load.js";
 
 /**
  * Batch inputs from the file system: two directory snapshots of a database, or a list of before/after
@@ -45,13 +45,13 @@ function reader(path: string): () => string {
   return () => readAdvisoryFile(path);
 }
 
-/** Whether two files have the same bytes. Unreadable files count as different, so the comparison reports why. */
+/**
+ * Whether two files have the same bytes. Each is read once through the same checks and size limit as
+ * every other read. Unreadable or oversized files count as different, so the comparison reports why.
+ */
 function sameBytes(a: string, b: string): boolean {
   try {
-    const sa = statSync(a);
-    const sb = statSync(b);
-    if (sa.size !== sb.size) return false;
-    return readFileSync(a).equals(readFileSync(b));
+    return readAdvisoryBytes(a).equals(readAdvisoryBytes(b));
   } catch {
     return false;
   }

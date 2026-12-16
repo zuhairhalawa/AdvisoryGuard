@@ -1,10 +1,11 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { EXIT, run } from "../src/cli/main.js";
 import type { CliIo } from "../src/cli/main.js";
 import { baseName, compareBatch, pairMovedFiles } from "../src/core/batch.js";
+import { MAX_FILE_BYTES } from "../src/core/load.js";
 import { directoryBatchItems, listAdvisoryFiles, pairsBatchItems } from "../src/core/snapshot.js";
 import { base, edit } from "./helpers.js";
 
@@ -129,6 +130,21 @@ describe("batch over two directory snapshots", () => {
     } finally {
       chmodSync(join(root, "inner"), 0o755);
     }
+  });
+
+  it("the size limit holds for files with identical bytes on both sides", () => {
+    const b = join(tmp, "oversized", "b");
+    const a = join(tmp, "oversized", "a");
+    put(b, "big.json", "");
+    put(a, "big.json", "");
+    // Sparse on most file systems, so nothing large is written to disk.
+    truncateSync(join(b, "big.json"), MAX_FILE_BYTES + 1);
+    truncateSync(join(a, "big.json"), MAX_FILE_BYTES + 1);
+    const { items, unchanged } = directoryBatchItems(b, a);
+    expect(unchanged).toBe(0);
+    const result = compareBatch(items);
+    expect(result.status).toBe("error");
+    expect(result.files.find((f) => f.path === "big.json")?.error).toMatch(/File too large/);
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a file that cannot be read is an error for that file only", () => {

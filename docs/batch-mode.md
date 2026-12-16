@@ -18,7 +18,8 @@ report over every changed record.
 
 - Every regular file whose name ends in `.json`, at any depth, is included. Symbolic links are not followed.
 - Files are paired by their path relative to each directory. Files with identical bytes are counted but not
-  listed (the header says how many).
+  listed (the header says how many). The 25 MB limit applies to this comparison too: a file over the limit is an
+  error for that file, even when both sides are identical.
 - A file only in the before directory is deleted (`advisory-file-deleted`, needs review); a file only in the
   after directory is added and validated (`advisory-file-added`, informational).
 - A deleted and an added file with the same file name, when that name occurs exactly once on each side, are

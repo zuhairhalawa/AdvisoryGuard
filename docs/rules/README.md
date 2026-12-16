@@ -56,7 +56,7 @@ they differ.
 | [AG148](AG148.md) | `non-semver-version` | warning | A version in a SEMVER range is not a semantic version. |
 | [AG149](AG149.md) | `version-leading-zero` | warning | A version in an npm package or SEMVER range has a leading zero. |
 | [AG150](AG150.md) | `invalid-url` | warning | A reference URL is not an absolute URL. |
-| [AG151](AG151.md) | `unsafe-url-scheme` | warning | A reference URL uses the javascript: or data: scheme. |
+| [AG151](AG151.md) | `unsafe-url-scheme` | warning | A reference URL uses the javascript:, vbscript: or data: scheme. |
 | [AG152](AG152.md) | `duplicate-reference` | warning | The same reference URL is listed more than once. |
 | [AG153](AG153.md) | `invalid-cwe-id` | error | A database_specific.cwe_ids entry is not a CWE id. |
 | [AG154](AG154.md) | `invalid-github-severity` | warning | database_specific.severity is not one of GitHub's labels. |

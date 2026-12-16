@@ -81,7 +81,7 @@ export const RULES: readonly Rule[] = [
   rule("AG148", "non-semver-version", "validate", W, "A version in a SEMVER range is not a semantic version.", "SEMVER ranges are compared by semantic-version rules, which cannot order this value."),
   rule("AG149", "version-leading-zero", "validate", W, "A version in an npm package or SEMVER range has a leading zero.", "Semantic versions cannot have leading zeros, so the value may match no published release."),
   rule("AG150", "invalid-url", "validate", W, "A reference URL is not an absolute URL.", "Genuine records sometimes contain scheme-less URLs, so this is a warning, not an error."),
-  rule("AG151", "unsafe-url-scheme", "validate", W, "A reference URL uses the javascript: or data: scheme.", "These schemes do not belong in advisory references."),
+  rule("AG151", "unsafe-url-scheme", "validate", W, "A reference URL uses the javascript:, vbscript: or data: scheme.", "These schemes do not belong in advisory references."),
   rule("AG152", "duplicate-reference", "validate", W, "The same reference URL is listed more than once.", "Usually harmless, but often a sign of a copy-and-paste edit."),
   rule("AG153", "invalid-cwe-id", "validate", E, "A database_specific.cwe_ids entry is not a CWE id.", 'CWE ids have the form "CWE-79".'),
   rule("AG154", "invalid-github-severity", "validate", W, "database_specific.severity is not one of GitHub's labels.", "GitHub uses LOW, MODERATE, HIGH and CRITICAL (or null)."),
