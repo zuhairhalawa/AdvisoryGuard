@@ -200,10 +200,8 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 | `--fail-on review\|invalid` | `diff` only. `review` (default) exits 1 on review findings; `invalid` only fails for invalid data. |
 | `--no-color` | Disable color (also honors `NO_COLOR`; `FORCE_COLOR` forces it). |
 
-Finding codes have no separate reference page yet: every report prints each finding's code (`findings[].code` in
-JSON output), and the full set is defined where the findings are raised, in
-[`src/core/load.ts`](src/core/load.ts), [`src/core/validate.ts`](src/core/validate.ts) and
-[`src/core/diff/`](src/core/diff/).
+Every report prints each finding's rule id and code (`findings[].rule` and `findings[].code` in JSON output). The
+full list, with one page per rule, is in [docs/rules/](docs/rules/README.md) (see "Rules" below).
 
 ### Exit codes
 
@@ -325,7 +323,8 @@ On top of the schema it adds a few checks, each reported with its own code:
 
 - CVSS vectors must also contain all mandatory base metrics (the schema's regex accepts partial vectors);
 - timestamps must be real calendar dates (`2026-02-31T00:00:00Z` matches the schema's pattern but is not a date);
-- `database_specific.cwe_ids` entries must look like `CWE-79`;
+- `database_specific.cwe_ids` entries must look like `CWE-79`; on GHSA records, `database_specific.severity` should
+  be one of GitHub's labels (other databases use their own labels there, so it is not checked on them);
 - duplicate keys in the JSON text (which `JSON.parse` would silently collapse), and unsupported / newer `schema_version`;
 - GitHub REST/GraphQL advisory objects (not OSV) are recognised and rejected with a pointer to the OSV format.
 
@@ -343,7 +342,7 @@ the indexes in paths:
 | `severity[]` (also `affected[].severity`) | Matched by type, so CVSS v3 and v4 (and several entries) stay distinct. Removed = review, changed = review (with metric delta and v3 base score), added = info. |
 | `affected[]` | Matched by ecosystem+name; a lone unmatched package in the same ecosystem is treated as a **rename** so its ranges/severity are still compared. Removed/added packages = review. |
 | ranges / events | `introduced`, `fixed`, `last_affected`, `limit` added/removed/changed = review, with an explanation (e.g. removing the only `fixed` leaves the range open-ended). Replacing `last_affected` with `fixed` (or the reverse) in a range, with the same number of values on both sides, = one review finding (`range-bound-converted`), because `last_affected` is an inclusive end and `fixed` an exclusive one, so affected status may change and needs checking against the package's release history (the repository's history for a GIT range). Several values of one kind in a range are listed without being paired. Replacing `database_specific.last_known_affected_version_range` with a range's one new end = one review finding (`known-range-converted`), which says whether the two name the same end. Removing that note while the ranges still have an end = review (`known-range-removed`), which says whether the end also changed. With no end left it is an ordinary removed field. A value that changes only in leading zeros = review (`version-spelling-changed`). A range end changing for one package but not for another that had the same version data = review (`sibling-package-unchanged`). Explicit `versions[]` additions/removals = review. |
-| references, aliases, related, upstream | Removal = review (lost provenance / cross-references); addition = info. URLs compared ignoring trailing slash and host case. |
+| references, aliases, related, upstream | Removal = review (lost provenance / cross-references); addition = info. URLs compared ignoring trailing slash and host case. A reference URL corrected to another spelling of the same address (scheme added, http to https, surrounding punctuation or a leading `www.` removed) = one info finding (`reference-url-corrected`) with both spellings; a URL made worse or pointing elsewhere is still a removal and an addition. |
 | CWE (`database_specific.cwe_ids`), GitHub severity label | Removal/change = review; addition = info. |
 | `id`, `published`, `withdrawn` | Changes = review (withdrawing is flagged). Two exceptions = info: setting a missing `published`, and changing the date of an existing `withdrawn`. |
 | `modified` | Updated = **info** (expected). Moving backwards or deleting = review. |
