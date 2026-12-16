@@ -13,8 +13,8 @@ Nothing was removed or renamed, every exit code keeps its meaning, and the JSON 
 - Databases other than GitHub's: `invalid-github-severity` no longer warns about their own severity labels.
 - Anyone who had to acknowledge `reference-removed` when an editor only corrected the spelling of a URL.
 
-No known vulnerability in a released version is fixed here. Two problems found while reviewing this release, both
-in code that is new in it, were fixed before release; see "Fixed before release".
+No known vulnerability in a released version is fixed here. Problems found while reviewing this release, all in
+code that is new in it, were fixed before release; see "Fixed before release".
 
 ## Behaviour changes to check
 
@@ -75,6 +75,13 @@ what may change in which kind of release.
 - **Windows: `git` from the current directory.** On Windows, Node looks for a program in the current directory
   before `PATH`, so a `git.exe` committed to the repository being checked would have run. Git mode now looks
   `git` up itself, in the absolute directories on `PATH` only.
+- **Found in an independent review of the release candidate** (none of high severity): the pre-commit hook was
+  skipped on a commit that only deletes an advisory, and now runs on every commit; `git-diff` failed on a change
+  of more than 1 GiB in total, and now reads file contents in chunks of at most 64 MiB; `--staged` failed before
+  a repository's first commit, and now compares with the empty tree; `advisoryguard -- validate f.json` exited 3,
+  and works again as in 0.4.1; a JSON record over 1 MiB in a `.yml` file was refused, and is read as JSON again;
+  and YAML mapping keys skipped the tag check and were respelled (`2.10:` became `"2.1"`), and now follow the
+  value rules and are kept as written.
 
 ## GitHub Action
 
