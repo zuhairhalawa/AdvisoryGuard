@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability in AdvisoryGuard
+    url: https://github.com/zuhairhalawa/AdvisoryGuard/security/advisories/new
+    about: Please report security problems privately here, not in a public issue. See SECURITY.md.
+  - name: Ask a question or suggest an idea
+    url: https://github.com/zuhairhalawa/AdvisoryGuard/discussions
+    about: Questions and ideas are welcome in Discussions.

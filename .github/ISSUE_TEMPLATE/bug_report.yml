@@ -1,0 +1,55 @@
+name: Bug or wrong finding
+description: AdvisoryGuard crashed, gave a wrong or missing finding, or behaved differently from the documentation.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you for reporting. If this is a security problem in AdvisoryGuard itself, please do not continue
+        here: report it privately as described in SECURITY.md. Only attach advisory data that is already public.
+  - type: input
+    id: version
+    attributes:
+      label: AdvisoryGuard version
+      description: Output of `advisoryguard --version`, or the action version you used.
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you run it?
+      options:
+        - CLI
+        - GitHub Action
+        - Library (import from advisoryguard)
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and exit code
+      description: The exact command or action inputs, and the exit code you got.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Input files
+      description: >-
+        The smallest advisory file, or before and after pair, that shows the problem. A link to a public
+        advisory record is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Node.js version
+      placeholder: Ubuntu 24.04, Node 22.14.0
