@@ -195,6 +195,53 @@ Inputs, outputs, what it downloads and a complete pull-request workflow are in
 `summary`, `findings[]` (`code`, `level`, `path`, `message`, `why`, `before`, `after`),
 per-document `validation`, and `exitCode`.
 
+### Library API
+
+The package can also be imported as an ES module (Node.js 20 or newer). The CLI is a thin layer over
+`validateFile` and `diffFiles`. All functions are synchronous and never write; only `validateFile`, `diffFiles` and
+`readAdvisoryFile` read files. The TypeScript declarations ship in the package.
+
+```js
+import { diffFiles, validateFile } from "advisoryguard";
+
+const check = validateFile("after.json");
+console.log(check.valid, check.findings.map((f) => `${f.level} ${f.code}`));
+
+const result = diffFiles("before.json", "after.json", { allow: ["package-renamed"] });
+console.log(result.status, result.counts, result.acknowledged);
+```
+
+With the quick demo's files (`test/fixtures/regression-before.json` as `before.json`,
+`regression-after-bug.json` as `after.json`), this prints:
+
+```text
+true [ 'warning no-severity' ]
+review { error: 0, review: 2, warning: 0, info: 1 } 1
+```
+
+| Export | Purpose |
+| --- | --- |
+| `validateFile(path)`, `validateText(text)` | Validate one advisory, as `advisoryguard validate` does. Returns a `ValidationResult`: `valid`, `schemaVersion`, `findings`. |
+| `diffFiles(beforePath, afterPath, options?)`, `diffTexts(beforeText, afterText, options?)` | Compare two versions, as `advisoryguard diff` does. `options.allow` takes review codes to acknowledge, as `--allow` does. Returns a `DiffResult`: `status` (`clean`, `review` or `invalid`), `identical`, `advisoryId`, `findings` (sorted by level), `before` and `after` (each a `ValidationResult`), `counts` (per level, without acknowledged findings) and `acknowledged`. |
+| `validateAdvisory(data, duplicateKeys?)` | Validate an already parsed object. Returns a `ValidationResult`. |
+| `diffAdvisories(before, after)` | Compare two already parsed objects. Returns the findings only: no validation, sorting, allow list or status. |
+| `readAdvisoryFile(path)` | Read a file as UTF-8 text, up to 25 MB. |
+| `parseAdvisoryText(text)` | Parse JSON text, detecting duplicate keys. Returns `{ ok: true, data, duplicateKeys }` or `{ ok: false, finding }`. |
+| `AdvisoryIoError` | Thrown by `readAdvisoryFile`, `validateFile` and `diffFiles` when a file is missing, not a regular file, too large or unreadable; `path` names the file. |
+| `parseCvss(vector, expected?)` | Parse and check a CVSS v2, v3.0, v3.1 or v4.0 vector; `expected` (`"2"`, `"3"` or `"4"`) requires that major version. Returns `{ ok: true, value: { version, metrics } }` or `{ ok: false, error }`. |
+| `cvss3BaseScore(parsed)` | CVSS v3.x base score of a parsed vector, or `null` for other versions. |
+| `VERSION` | The package version. |
+| Types | `ValidationResult`, `DiffResult`, `DiffStatus`, `Finding`, `Level`, `JsonObject`, `JsonValue`, `AnalyzeOptions`. |
+
+Malformed JSON is not thrown: it comes back as an `error` finding such as `invalid-json`. `status` is `invalid`
+only when the edited (`after`) advisory is invalid; if `before` is invalid there is nothing to compare and
+`findings` is empty, so check `before.valid` as well.
+Findings carry text from the advisory unchanged. The CLI escapes control and invisible characters when it prints
+them (see "Security notes"); the library does not, so escape them yourself before printing them to a terminal.
+
+Stability: AdvisoryGuard uses semantic versioning. Before 1.0, a minor release (for example 0.5.0) can change the
+library API, as it can change finding codes; every such change is listed in `CHANGELOG.md`.
+
 ## What it checks
 
 **validate** - checks the record against the official OSV schema
