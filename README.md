@@ -1,6 +1,7 @@
 # AdvisoryGuard
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25306881.svg)](https://doi.org/10.5281/zenodo.25306881)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18256/badge)](https://www.bestpractices.dev/projects/18256)
 
 Catch accidental data loss and risky metadata changes **before** you submit an edit to a
 [GitHub Security Advisory](https://docs.github.com/en/code-security/security-advisories) /
