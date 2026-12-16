@@ -102,6 +102,44 @@ describe("reading YAML", () => {
     expect(!r.ok && r.finding.message).toContain("more than 100 aliases");
   });
 
+  it("aliases cannot repeat a large node many times", () => {
+    // Each alias copies the whole node it names: 100 aliases of 2,000 values would be 200,000 values from 10 kB.
+    const node = `[${Array.from({ length: 2000 }, () => "0").join(",")}]`;
+    const text = `id: x\na: &a ${node}\nb: [${Array.from({ length: 100 }, () => "*a").join(", ")}]\n`;
+    const r = parse(text);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.finding.code).toBe("invalid-yaml");
+    expect(!r.ok && r.finding.message).toContain("aliases repeat more than 10000 values");
+    // Exactly at the limit: 5 aliases of a node with 1,999 values (plus the node itself) is 10,000.
+    const small = `[${Array.from({ length: 1999 }, () => "0").join(",")}]`;
+    const ok = parse(`id: x\na: &a ${small}\nb: [${Array.from({ length: 5 }, () => "*a").join(", ")}]\n`);
+    expect(ok.ok).toBe(true);
+    const over = parse(`id: x\na: &a ${small}\nb: [${Array.from({ length: 5 }, () => "*a").join(", ")}, *a]\n`);
+    expect(!over.ok && over.finding.message).toContain("aliases repeat more than 10000 values");
+  });
+
+  it("YAML input is limited to 1 MiB, counted in UTF-8 bytes", () => {
+    const record = (details: string): string => `id: PYSEC-2026-1\nmodified: '2026-01-01T00:00:00Z'\ndetails: ${details}\n`;
+    const room = 1024 * 1024 - Buffer.byteLength(record(""), "utf8");
+    expect(parse(record("x".repeat(room))).ok).toBe(true);
+    const over = parse(record("x".repeat(room + 1)));
+    expect(over.ok).toBe(false);
+    expect(!over.ok && over.finding.code).toBe("invalid-yaml");
+    expect(!over.ok && over.finding.message).toContain("YAML input is limited to 1 MiB (1048576 bytes); this file has 1048577 bytes");
+    // Fewer characters than the limit, but more bytes.
+    const wide = parse(record("é".repeat(Math.ceil(room / 2) + 1)));
+    expect(!wide.ok && wide.finding.code).toBe("invalid-yaml");
+    // The same record as JSON is not limited this way.
+    const json = JSON.stringify({ id: "PYSEC-2026-1", modified: "2026-01-01T00:00:00Z", details: "x".repeat(room + 1) });
+    expect(parseAdvisoryText(json).ok).toBe(true);
+    // From the command line: invalid data, exit 2.
+    const file = join(tmp, "too-big.yaml");
+    writeFileSync(file, record("x".repeat(room + 1)));
+    const cliRun = cli(["validate", file]);
+    expect(cliRun.code).toBe(EXIT.INVALID);
+    expect(cliRun.out).toContain("AG007 invalid-yaml");
+  });
+
   it("rejects YAML without a JSON equivalent", () => {
     const bad: [string, string][] = [
       ["id: x\nb: !!binary aGk=\n", "has no JSON equivalent"],

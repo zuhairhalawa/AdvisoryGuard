@@ -14,6 +14,15 @@ import type { Finding, JsonObject, JsonValue } from "./types.js";
 
 const MAX_DEPTH = 256;
 const MAX_ALIASES = 100;
+/**
+ * The YAML parser builds an object for every node before anything is checked, which needs hundreds of
+ * bytes of memory per byte of input in the worst case (an 8 MB flow sequence of zeros took 3.8 GB). Real
+ * YAML advisories are small (the largest of the 7,952 PyPA records on 2026-12-16 was 36 kB), so YAML input
+ * has its own limit, well below the 25 MB that JSON may have.
+ */
+export const MAX_YAML_BYTES = 1024 * 1024;
+/** Every alias copies the whole node it names, so aliases are also limited by how many values they repeat. */
+const MAX_ALIAS_VALUES = 10000;
 const CORE_TAGS = new Set(["str", "int", "float", "bool", "null", "map", "seq"].map((t) => `tag:yaml.org,2002:${t}`));
 
 export type YamlParse =
@@ -34,6 +43,18 @@ function invalid(message: string): Finding {
 }
 
 export function parseYamlAdvisory(text: string): YamlParse {
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes > MAX_YAML_BYTES) {
+    return {
+      ok: false,
+      finding: {
+        code: "invalid-yaml",
+        level: "error",
+        path: "$",
+        message: `YAML input is limited to 1 MiB (${MAX_YAML_BYTES} bytes); this file has ${bytes} bytes. The same record as JSON may be up to 25 MB.`,
+      },
+    };
+  }
   const lines = new LineCounter();
   const at = (offset: number | undefined): string => {
     if (offset === undefined) return "";
@@ -66,6 +87,9 @@ export function parseYamlAdvisory(text: string): YamlParse {
   const duplicateKeys: DuplicateKey[] = [];
   const warnings: Finding[] = [];
   let aliases = 0;
+  /** How many aliases the node being converted is inside of, and how many values aliases have repeated. */
+  let inAlias = 0;
+  let repeated = 0;
 
   const convert = (node: YamlNode | null, path: string, depth: number): JsonValue => {
     if (depth > MAX_DEPTH) throw new YamlProblem("too-deep", "");
@@ -73,7 +97,15 @@ export function parseYamlAdvisory(text: string): YamlParse {
     const where = at(node.range?.[0]);
     if (isAlias(node)) {
       if (++aliases > MAX_ALIASES) throw new YamlProblem("invalid-yaml", `more than ${MAX_ALIASES} aliases${where}`);
-      return convert(node.resolve(doc) ?? null, path, depth + 1);
+      inAlias++;
+      try {
+        return convert(node.resolve(doc) ?? null, path, depth + 1);
+      } finally {
+        inAlias--;
+      }
+    }
+    if (inAlias > 0 && ++repeated > MAX_ALIAS_VALUES) {
+      throw new YamlProblem("invalid-yaml", `aliases repeat more than ${MAX_ALIAS_VALUES} values${where}`);
     }
     if (node.tag !== undefined && !CORE_TAGS.has(node.tag)) {
       throw new YamlProblem("invalid-yaml", `the tag ${node.tag} has no JSON equivalent${where}`);

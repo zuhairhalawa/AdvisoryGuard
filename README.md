@@ -177,7 +177,9 @@ directory after `--` as well. YAML is read as YAML 1.2 with the core schema, thr
 [`yaml`](https://github.com/eemeli/yaml) package: `yes`, `no` and timestamps stay strings, and anything without a
 JSON equivalent (custom tags, `!!binary`, `.inf`, several documents in one file) is rejected (`AG007`). An
 unquoted value that YAML reads as a number spelled differently, such as the version `2.10` read as `2.1`, is
-reported (`AG008`). A YAML record and its JSON form compare as identical.
+reported (`AG008`). A YAML record and its JSON form compare as identical. YAML files may be at most 1 MiB (the
+largest PyPA record was 36 kB on 2026-12-16), because the YAML parser needs far more memory per byte than
+`JSON.parse`; aliases may repeat at most 10,000 values in total. A larger record can be checked as JSON.
 
 ### Batch mode
 
@@ -434,7 +436,8 @@ and every such finding says why.
 ## Security notes
 
 Input is parsed with `JSON.parse` only (no `eval`, no code or command execution from advisory
-content), and is size-limited (25 MB) and depth-limited. Control characters other than tab, and line-break,
+content) or the `yaml` package for `.yaml` and `.yml` files, and is size-limited (25 MB for JSON, 1 MiB for YAML)
+and depth-limited. Control characters other than tab, and line-break,
 bidirectional, zero-width and other default-ignorable characters, in advisory text and file names are
 escaped before being printed, in text and JSON output and in usage errors. The JSON parses back to the same
 values. Text that uses these characters legitimately, such as a Persian ZWNJ or a joined emoji, is shown
