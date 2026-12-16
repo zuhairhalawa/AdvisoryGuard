@@ -241,8 +241,10 @@ review { error: 0, review: 2, warning: 0, info: 1 } 1
 Malformed JSON is not thrown: it comes back as an `error` finding such as `invalid-json`. `status` is `invalid`
 only when the edited (`after`) advisory is invalid; if `before` is invalid there is nothing to compare and
 `findings` is empty, so check `before.valid` as well.
-Findings carry text from the advisory unchanged. The CLI escapes control and invisible characters when it prints
-them (see "Security notes"); the library does not, so escape them yourself before printing them to a terminal.
+
+Findings can contain text taken from the advisory. The CLI escapes control and invisible characters in it when it
+prints a report (see "Security notes"); the library returns that text unescaped, so escape it yourself before
+printing it to a terminal.
 
 Stability: AdvisoryGuard uses semantic versioning. Before 1.0, a minor release (for example 0.5.0) can change the
 library API, as it can change finding codes; every such change is listed in `CHANGELOG.md`.
