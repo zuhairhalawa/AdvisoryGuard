@@ -70,7 +70,8 @@ what may change in which kind of release.
   8 MB YAML file took 11.9 s and 3.8 GB of memory in a local measurement, so a file within the 25 MB limit could
   exhaust Node's memory, and 100 aliases to one large node could multiply it. YAML files may now be at most
   1 MiB, and aliases may repeat at most 10,000 values; both are reported as `AG007`. JSON files may still be
-  25 MB. The largest of the 7,952 PyPA records was 36 kB on 2026-12-16.
+  25 MB, and so may a `.yaml` or `.yml` file whose text is JSON: over 1 MiB it is read as JSON, as 0.4.1 read
+  it. The largest of the 7,952 PyPA records was 36 kB on 2026-12-16.
 - **Windows: `git` from the current directory.** On Windows, Node looks for a program in the current directory
   before `PATH`, so a `git.exe` committed to the repository being checked would have run. Git mode now looks
   `git` up itself, in the absolute directories on `PATH` only.

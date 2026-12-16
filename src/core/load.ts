@@ -1,7 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import type { Finding, JsonObject, JsonValue } from "./types.js";
 import { isObject } from "./util.js";
-import { parseYamlAdvisory } from "./yaml.js";
+import { MAX_YAML_BYTES, parseYamlAdvisory } from "./yaml.js";
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_DEPTH = 256;
@@ -238,11 +238,15 @@ export function parseAdvisoryText(rawText: string, format: InputFormat = "json")
       finding: { code: "empty-file", level: "error", path: "$", message: `File is empty; expected ${expected}.` },
     };
   }
-  if (format === "yaml") return parseYamlAdvisory(text);
+  // YAML is limited to 1 MiB because the YAML parser needs far more memory per byte than JSON.parse. JSON is
+  // also YAML, and 0.4.1 read every file as JSON, so a larger .yaml or .yml file whose text is JSON is read
+  // as JSON, with the JSON limit. Anything else over the limit gets the YAML parser's size error.
+  if (format === "yaml" && Buffer.byteLength(text, "utf8") <= MAX_YAML_BYTES) return parseYamlAdvisory(text);
   let data: JsonValue;
   try {
     data = JSON.parse(text) as JsonValue;
   } catch (e) {
+    if (format === "yaml") return parseYamlAdvisory(text);
     return {
       ok: false,
       finding: {

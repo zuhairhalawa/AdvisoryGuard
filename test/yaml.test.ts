@@ -140,6 +140,27 @@ describe("reading YAML", () => {
     expect(cliRun.out).toContain("AG007 invalid-yaml");
   });
 
+  it("a .yaml or .yml file over 1 MiB whose text is JSON is read as JSON, as 0.4.1 read it", () => {
+    // 0.4.1 read every file as JSON, whatever its name. JSON is also YAML, so below 1 MiB the YAML parser reads
+    // it; above, JSON.parse does, with the JSON limit, because the YAML limit is there for the YAML parser.
+    const record = edit((d) => (d.details = "x".repeat(1024 * 1024)));
+    const text = JSON.stringify(record);
+    const p = parse(text);
+    expect(p.ok && p.data).toEqual(record);
+    expect(validateText(text, "yaml").valid).toBe(true);
+    const dup = parse(text.replace('"id":', '"id":"GHSA-0000-0000-0000","id":'));
+    expect(dup.ok && dup.duplicateKeys).toEqual([{ path: "$", key: "id" }]);
+    // Over the limit and not JSON: still refused.
+    const yaml = parse(`id: x\ndetails: ${"x".repeat(1024 * 1024)}\n`);
+    expect(!yaml.ok && yaml.finding.message).toContain("YAML input is limited to 1 MiB");
+    const broken = parse(text.slice(0, -1));
+    expect(!broken.ok && broken.finding.message).toContain("YAML input is limited to 1 MiB");
+    // From the command line, as in 0.4.1: valid, exit 0.
+    const file = join(tmp, "big-json.yml");
+    writeFileSync(file, text);
+    expect(cli(["validate", file]).code).toBe(EXIT.OK);
+  });
+
   it("rejects YAML without a JSON equivalent", () => {
     const bad: [string, string][] = [
       ["id: x\nb: !!binary aGk=\n", "has no JSON equivalent"],

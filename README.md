@@ -178,9 +178,11 @@ directory after `--` as well. YAML is read as YAML 1.2 with the core schema, thr
 JSON equivalent (custom tags, `!!binary`, `.inf`, several documents in one file) is rejected (`AG007`). An
 unquoted value that YAML reads as a number spelled differently, such as the version `2.10` read as `2.1`, is
 reported (`AG008`). Mapping keys follow the same tag rules; a key YAML reads as a number, boolean or null is kept
-as written (`2.10:` stays `"2.10"`), and reported (`AG008`) if YAML would spell it differently. A YAML record and its JSON form compare as identical. YAML files may be at most 1 MiB (the
-largest PyPA record was 36 kB on 2026-12-16), because the YAML parser needs far more memory per byte than
-`JSON.parse`; aliases may repeat at most 10,000 values in total. A larger record can be checked as JSON.
+as written (`2.10:` stays `"2.10"`), and reported (`AG008`) if YAML would spell it differently. A YAML record and
+its JSON form compare as identical. YAML files may be at most 1 MiB (the largest PyPA record was 36 kB on
+2026-12-16), because the YAML parser needs far more memory per byte than `JSON.parse`; aliases may repeat at most
+10,000 values in total. A larger record can be checked as JSON: a `.yaml` or `.yml` file over 1 MiB whose text is
+JSON is read as JSON, as 0.4.1 read it, with the JSON limit.
 
 ### Batch mode
 
@@ -440,7 +442,7 @@ and every such finding says why.
 ## Security notes
 
 Input is parsed with `JSON.parse` only (no `eval`, no code or command execution from advisory
-content) or the `yaml` package for `.yaml` and `.yml` files, and is size-limited (25 MB for JSON, 1 MiB for YAML)
+content) or the `yaml` package for `.yaml` and `.yml` files, and is size-limited (25 MB for JSON, 1 MiB for text read as YAML)
 and depth-limited. Control characters other than tab, and line-break,
 bidirectional, zero-width and other default-ignorable characters, in advisory text and file names are
 escaped before being printed, in text and JSON output and in usage errors. The JSON parses back to the same
