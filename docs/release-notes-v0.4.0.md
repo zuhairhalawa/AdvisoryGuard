@@ -59,8 +59,8 @@ Versions 0.1.0 to 0.3.0 were published by hand and have none of these.
 ## Project and process
 
 - `CONTRIBUTING.md` with a written testing policy, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `CITATION.cff`, an
-  issue form and a pull request template. `SECURITY.md` lists supported versions, response targets and the
-  disclosure policy.
+  issue form and a pull request template. `SECURITY.md` lists supported versions, best-effort response aims and
+  the disclosure policy.
 - Coverage of `src/` is measured in CI: statements 95.18%, branches 87.52%, functions 100%, lines 96.96%. CI fails
   if it drops below a floor just under those values.
 - CodeQL, OpenSSF Scorecard and Dependabot are configured, and every GitHub Action used is pinned to a full commit.

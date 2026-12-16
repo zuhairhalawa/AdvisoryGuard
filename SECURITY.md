@@ -42,23 +42,23 @@ in the npm package. Those can be ordinary issues.
 
 ## What to expect
 
-AdvisoryGuard has a single maintainer who works on it in spare time. These are targets, not guarantees:
+AdvisoryGuard has a single volunteer maintainer who works on it in spare time. These are aims, not guarantees:
 
-- an acknowledgement within 7 days, and a first assessment within 14 days;
-- for a confirmed vulnerability, a fixed release as soon as practical, and no later than 60 days after the
-  report for medium, high or critical severity;
-- progress updates in the private report at least every 14 days until it is resolved.
+- a first reply within 14 days of your report;
+- for a confirmed vulnerability of medium severity or higher, a fixed release within 60 days of the report where
+  that is possible, and if it is not, a published advisory that explains the risk and any workaround;
+- replies in the private report when there is news.
 
-If you hear nothing within 14 days, add a comment to the private report.
+If you have had no reply after 14 days, add a comment to the private report.
 
 ## Disclosure policy
 
 This project uses coordinated disclosure. When a fix is released, the maintainer publishes a GitHub security
-advisory for the repository, requests a CVE identifier through GitHub when the issue warrants one, names the
-fixed version in the changelog and release notes, and credits the reporter unless they prefer not to be named.
-Please keep the details private until the advisory is published, or until 90 days after your report if no fix
-has been released by then, whichever comes first. If a vulnerability is already public or being exploited, say
-so in the report and the fix will be prioritised.
+advisory for the repository, requests a CVE identifier through GitHub when appropriate, names the fixed version
+in the changelog and release notes, and credits the reporter unless they prefer not to be named. If no fix is
+possible, the advisory explains the risk and any workaround instead. Please keep the details private until the
+advisory is published, or until 90 days after your report, whichever comes first. If a vulnerability is already
+public or being exploited, please say so in the report.
 
 ## Verifying what you install
 

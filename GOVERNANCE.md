@@ -5,7 +5,8 @@
 AdvisoryGuard is a single-maintainer project. The maintainer is
 [@zuhairhalawa](https://github.com/zuhairhalawa), who created it, owns the GitHub repository and the npm package,
 and makes the final decision on every change, release and policy. There is no steering group, no company behind
-the project and no paid support.
+the project and no paid support. The maintainer is a volunteer who works on the project in spare time, so the
+response times in this file and in [SECURITY.md](SECURITY.md) are aims, not guarantees.
 
 Decisions are made in public where possible: in issues, pull requests and discussions, with the reason written
 down. Security reports are the exception and are handled privately (see [SECURITY.md](SECURITY.md)).
@@ -27,7 +28,7 @@ The maintainer:
 - reviews pull requests and responds to issues, aiming for a first response within two weeks;
 - keeps `main` releasable: CI passing, coverage at or above the floor, `npm audit` clean, the vendored OSV
   schema verified;
-- handles vulnerability reports as described in [SECURITY.md](SECURITY.md);
+- handles vulnerability reports as described in [SECURITY.md](SECURITY.md), with the aims stated there;
 - releases only through the release workflow, as described in [docs/RELEASING.md](docs/RELEASING.md), and
   approves each staged npm version with two-factor authentication;
 - keeps two-factor authentication enabled on the GitHub and npm accounts that control the project;

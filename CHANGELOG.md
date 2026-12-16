@@ -31,7 +31,7 @@ Project
 
 - New `CONTRIBUTING.md` with a written testing policy, `CODE_OF_CONDUCT.md` (Contributor Covenant 3.0),
   `GOVERNANCE.md`, `CITATION.cff`, an issue form and a pull request template. `SECURITY.md` now lists supported
-  versions, response targets and the disclosure policy.
+  versions, best-effort response aims and the disclosure policy.
 - CI measures coverage and fails below a floor set just under the measured values (statements 95.18%, branches
   87.52%, functions 100%, lines 96.96%). CodeQL, OpenSSF Scorecard and Dependabot are configured, and every
   action is pinned to a full commit SHA.
