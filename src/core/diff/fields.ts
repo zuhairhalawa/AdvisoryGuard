@@ -252,12 +252,13 @@ export function diffReferences(before: JsonValue | undefined, after: JsonValue |
       const from = firstUrl(bUrls, k);
       const to = firstUrl(aUrls, fixedAs);
       const now = [...(aTypes.get(fixedAs) ?? [])].sort();
-      const also = now.join(",") === types.join(",") ? "" : ` It is now listed as ${now.join("/")}.`;
+      const also = now.join(",") === types.join(",") ? "" : ` (now listed as ${now.join("/")})`;
       out.push({
         code: "reference-url-corrected",
         level: "info",
         path: "references",
-        message: `Reference URL corrected (${types.join("/")}): ${shorten(from, 160)} -> ${shorten(to, 160)}.${also}`,
+        // No full stop after the URL, so that it cannot be read as part of the address.
+        message: `Reference URL corrected (${types.join("/")}): ${shorten(from, 160)} -> ${shorten(to, 160)}${also}`,
         before: from,
         after: to,
       });

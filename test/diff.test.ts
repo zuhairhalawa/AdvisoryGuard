@@ -465,7 +465,7 @@ describe("a corrected reference URL is one change, not a removal and an addition
       expect(f?.before).toBe(from);
       expect(f?.after).toBe(to);
       expect(f?.message).toContain(from);
-      expect(f?.message).toContain(to);
+      expect(f?.message.endsWith(to)).toBe(true);
     });
   }
 
