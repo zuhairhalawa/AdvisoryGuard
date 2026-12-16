@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EXIT, run } from "../src/cli/main.js";
 import type { CliIo } from "../src/cli/main.js";
 import { compareBatch } from "../src/core/batch.js";
+import type { BatchItem } from "../src/core/batch.js";
 import { GitError, gitBatchItems, gitProgram, mergeBase, parseRange, resolveCommit } from "../src/core/git.js";
 import { base, edit } from "./helpers.js";
 import { stringify } from "yaml";
@@ -236,6 +237,114 @@ describe("files git mode cannot read", () => {
       const json = JSON.parse(cli(["git-diff", "-C", r.dir, `${first}..HEAD`, "--json"]).out);
       expect(json.files[0]).toMatchObject({ status: "error", findings: [] });
       expect(json.summary.error).toBe(1);
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  // A wrapper around git that records how many bytes each `cat-file --batch` call wrote, and can make the
+  // n-th such call fail or write 1 MB more than git did. POSIX only: Windows cannot run a shell script as a
+  // program without a shell.
+  function recordingGit(dir: string, failCall = 0, floodCall = 0): { binary: string; log: string } {
+    const binary = join(dir, "recording-git.sh");
+    const log = join(dir, "batch-calls.log");
+    writeFileSync(
+      binary,
+      [
+        "#!/bin/sh",
+        'batch=0; for a in "$@"; do [ "$a" = "--batch" ] && batch=1; done',
+        'if [ "$batch" = 0 ]; then exec git "$@"; fi',
+        `n=$(( $(cat "${log}" 2>/dev/null | wc -l) + 1 ))`,
+        `if [ "$n" = "${failCall}" ]; then echo "${"$"}n:failed" >> "${log}"; echo "fatal: simulated failure" >&2; exit 128; fi`,
+        `out="${dir}/out.$$"; git "$@" > "$out"; s=$?; echo "$n:$(wc -c < "$out" | tr -d ' ')" >> "${log}"; cat "$out"; rm -f "$out"`,
+        `if [ "$n" = "${floodCall}" ]; then head -c 1000000 /dev/zero; fi`,
+        "exit $s",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(binary, 0o755);
+    return { binary, log };
+  }
+
+  /** A repository whose second commit changes 6 advisories of about 100 kB each. */
+  function bigChange(): { r: TestRepo; first: string } {
+    const r = createRepo();
+    const pad = "x".repeat(100_000);
+    const path = (i: number): string => `advisories/github-reviewed/2026/05/GHSA-777${i}-2222-3333/GHSA-777${i}-2222-3333.json`;
+    for (let i = 0; i < 6; i++) r.write(path(i), edit((d) => ((d.id = `GHSA-777${i}-2222-3333`), (d.details = pad))));
+    const first = r.commit("one");
+    for (let i = 0; i < 6; i++) r.write(path(i), edit((d) => ((d.id = `GHSA-777${i}-2222-3333`), (d.details = pad + "y"))));
+    r.commit("two");
+    return { r, first };
+  }
+
+  it.skipIf(process.platform === "win32")("blobs are read in bounded calls, and every file is still checked", () => {
+    const { r, first } = bigChange();
+    try {
+      const git = recordingGit(r.dir);
+      const options = { repo: r.dir, gitBinary: git.binary, blobChunkBytes: 300_000 };
+      const result = compareBatch(gitBatchItems(parseRange([`${first}..HEAD`], false, options), [], options));
+      expect(result.files).toHaveLength(6);
+      expect(result.summary.error).toBe(0);
+      expect(result.files.every((f) => f.status === "clean")).toBe(true);
+      // 12 blobs of about 100 kB: no call may carry more than the 300 kB chunk (plus the object headers).
+      const calls = readFileSync(git.log, "utf8").trim().split("\n").map((l) => Number(l.split(":")[1]));
+      expect(calls.length).toBeGreaterThanOrEqual(4);
+      expect(Math.max(...calls)).toBeLessThanOrEqual(300_000 + 1000);
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("git failing while reading one chunk is an error for those files only", () => {
+    const { r, first } = bigChange();
+    try {
+      const git = recordingGit(r.dir, 2);
+      const options = { repo: r.dir, gitBinary: git.binary, blobChunkBytes: 300_000 };
+      const result = compareBatch(gitBatchItems(parseRange([`${first}..HEAD`], false, options), [], options));
+      expect(result.files).toHaveLength(6);
+      expect(result.status).toBe("error");
+      const errors = result.files.filter((f) => f.status === "error");
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.length).toBeLessThan(6);
+      expect(errors[0]?.error).toContain("simulated failure");
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("more output than the sizes git reported is an error that names the limit", () => {
+    const { r, first } = bigChange();
+    try {
+      const git = recordingGit(r.dir, 0, 1);
+      const options = { repo: r.dir, gitBinary: git.binary, blobChunkBytes: 300_000 };
+      const result = compareBatch(gitBatchItems(parseRange([`${first}..HEAD`], false, options), [], options));
+      expect(result.files).toHaveLength(6);
+      const errors = result.files.filter((f) => f.status === "error");
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.length).toBeLessThan(6);
+      expect(errors[0]?.error).toMatch(/git cat-file wrote more than the [0-9]+ bytes expected/);
+    } finally {
+      r.cleanup();
+    }
+  });
+
+  it("a blob shared by two files, or read twice, is read again when it is needed", () => {
+    const r = createRepo();
+    try {
+      // Both files have the same contents on each side, so the two items share their two blobs.
+      r.write(ADV, base());
+      r.write(OTHER, base());
+      const first = r.commit("one");
+      r.write(ADV, edit((d) => (d.summary = "changed")));
+      r.write(OTHER, edit((d) => (d.summary = "changed")));
+      r.commit("two");
+      for (const blobChunkBytes of [undefined, 1]) {
+        const options = { repo: r.dir, blobChunkBytes };
+        const [one, two] = gitBatchItems(parseRange([`${first}..HEAD`], false, options), [], options) as [BatchItem, BatchItem];
+        const reads = [one.readAfter, one.readBefore, one.readBefore, two.readBefore, two.readAfter, two.readAfter].map((read) => JSON.parse(read?.() ?? "null").summary);
+        expect(reads).toEqual(["changed", base().summary, base().summary, base().summary, "changed", "changed"]);
+      }
     } finally {
       r.cleanup();
     }

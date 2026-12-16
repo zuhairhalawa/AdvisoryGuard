@@ -14,7 +14,8 @@ New commands
   base (`A...B`, what a pull request changes) or against the index (`--staged`), reading files from git objects
   with no checkout and no network. See [docs/git-mode.md](docs/git-mode.md). On Windows, `git` is looked up only
   in the absolute directories on `PATH`, never in the current directory, so a `git.exe` inside the repository
-  being checked is not run.
+  being checked is not run. File contents are read from git in calls of at most 64 MiB, so a change of any total
+  size is compared file by file, and a git failure while reading one call is an error for those files only.
 - `batch`: compare two directory snapshots, or a list of before/after pairs, with a summary and per-file
   results. See [docs/batch-mode.md](docs/batch-mode.md).
 - `rules`: list the rules, or explain one.

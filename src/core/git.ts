@@ -38,6 +38,11 @@ export interface GitOptions {
   yaml?: boolean;
   /** Files larger than this are reported as errors and not read. Default: the same limit as for files on disk. */
   maxFileBytes?: number;
+  /**
+   * File contents are read from git in calls of at most this many bytes (a single larger file is read on its
+   * own), one call when its first file is needed. Default: 64 MiB.
+   */
+  blobChunkBytes?: number;
 }
 
 /** What to compare: two commits, or a commit and the index (staged changes). */
@@ -53,8 +58,10 @@ export interface GitRange {
 }
 
 const CONFIG = ["-c", "protocol.allow=never", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"];
-/** The largest amount of git output accepted in one call. Blob contents are limited separately. */
+/** The largest amount of git output accepted in one call. Blob contents are read in smaller calls. */
 const MAX_GIT_OUTPUT = 1024 * 1024 * 1024;
+/** The default size of one `cat-file --batch` call; see {@link GitOptions.blobChunkBytes}. */
+const BLOB_CHUNK_BYTES = 64 * 1024 * 1024;
 
 function gitEnv(options: GitOptions): Record<string, string | undefined> {
   return {
@@ -113,22 +120,23 @@ function firstLine(text: string): string {
 }
 
 /** Run git and return its standard output. Throws {@link GitError} with git's own message on failure. */
-function git(args: readonly string[], options: GitOptions, input?: string): Buffer {
+function git(args: readonly string[], options: GitOptions, input?: string, maxBuffer = MAX_GIT_OUTPUT): Buffer {
   const repoArgs = options.repo === undefined ? [] : ["-C", options.repo];
   const program = gitProgram(options);
   try {
     return execFileSync(program, [...repoArgs, ...CONFIG, ...args], {
       env: gitEnv(options),
       input,
-      maxBuffer: MAX_GIT_OUTPUT,
+      maxBuffer,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
   } catch (e) {
     const err = e as NodeJS.ErrnoException & { status?: number | null; stderr?: Buffer | string };
     if (err.code === "ENOENT") throw new GitError(NO_GIT, "", true);
-    const detail = firstLine(err.stderr === undefined ? "" : String(err.stderr));
     const command = `git ${args[0] ?? ""}`;
+    if (err.code === "ENOBUFS") throw new GitError(`${command} wrote more than the ${maxBuffer} bytes expected, so its output was not read.`);
+    const detail = firstLine(err.stderr === undefined ? "" : String(err.stderr));
     throw new GitError(detail ? `${command}: ${detail}` : `${command} exited with status ${String(err.status ?? "unknown")}`, detail);
   }
 }
@@ -231,45 +239,99 @@ function isRegular(mode: string): boolean {
   return mode === "100644" || mode === "100755";
 }
 
-/** Read blobs in two git calls: sizes first, then the contents of those within the size limit. */
-function readBlobs(ids: readonly string[], options: GitOptions): Map<string, string | Error> {
-  const result = new Map<string, string | Error>();
-  const unique = [...new Set(ids)].sort();
-  if (unique.length === 0) return result;
-  const check = git(["cat-file", "--batch-check"], options, unique.join("\n") + "\n").toString("utf8").split("\n");
-  const wanted: string[] = [];
-  const sizes = new Map<string, number>();
-  for (const line of check) {
-    const m = /^([0-9a-f]+) (\S+)(?: ([0-9]+))?$/.exec(line.trim());
-    if (!m) continue;
-    const [, id, type, size] = m as unknown as [string, string, string, string | undefined];
-    if (type === "missing") {
-      result.set(id, new Error(`The blob ${id} is not available in the local repository (a partial or shallow clone?). Git mode never fetches objects.`));
-    } else if (type !== "blob") {
-      result.set(id, new Error(`Object ${id} is a ${type}, not a file.`));
-    } else if (Number(size) > (options.maxFileBytes ?? MAX_FILE_BYTES)) {
-      result.set(id, new Error(`File too large (${size ?? "?"} bytes, limit ${options.maxFileBytes ?? MAX_FILE_BYTES}).`));
-    } else {
-      wanted.push(id);
-      sizes.set(id, Number(size));
-    }
-  }
-  if (wanted.length > 0) {
-    const out = git(["cat-file", "--batch"], options, wanted.join("\n") + "\n");
-    let pos = 0;
-    for (const id of wanted) {
-      const eol = out.indexOf(10, pos);
-      const size = sizes.get(id) as number;
-      const header = out.subarray(pos, eol).toString("utf8");
-      if (!header.startsWith(`${id} blob ${size}`)) throw new GitError(`Unexpected output from git cat-file for ${id}.`);
-      result.set(id, out.subarray(eol + 1, eol + 1 + size).toString("utf8"));
-      pos = eol + 1 + size + 1;
-    }
-  }
-  for (const id of unique) {
-    if (!result.has(id)) result.set(id, new Error(`git did not report object ${id}.`));
+/** Read the contents of one chunk of blobs, whose sizes are known, in one `cat-file --batch` call. */
+function readChunk(chunk: readonly string[], sizes: ReadonlyMap<string, number>, options: GitOptions): Map<string, string> {
+  // Each blob comes as "<id> blob <size>\n<contents>\n", so the output size is known before git runs.
+  let expected = 0;
+  for (const id of chunk) expected += (sizes.get(id) as number) + id.length + 32;
+  const out = git(["cat-file", "--batch"], options, chunk.join("\n") + "\n", expected);
+  const result = new Map<string, string>();
+  let pos = 0;
+  for (const id of chunk) {
+    const eol = out.indexOf(10, pos);
+    const size = sizes.get(id) as number;
+    const header = out.subarray(pos, eol).toString("utf8");
+    if (!header.startsWith(`${id} blob ${size}`)) throw new GitError(`Unexpected output from git cat-file for ${id}.`);
+    result.set(id, out.subarray(eol + 1, eol + 1 + size).toString("utf8"));
+    pos = eol + 1 + size + 1;
   }
   return result;
+}
+
+/**
+ * A reader for the blobs `ids` lists, in the order they will be read. One `cat-file --batch-check` call gives
+ * every size first; files over the size limit, and missing objects, are errors and are never read. The others
+ * are read in chunks of at most `blobChunkBytes`, a chunk when its first blob is needed, so a large change
+ * never needs one huge git call or all its files in memory at once. A blob is kept only until its last read.
+ * If git fails on one chunk, the files in it are errors and the other chunks are still read.
+ */
+function blobReader(ids: readonly string[], options: GitOptions): (id: string) => string | Error {
+  const errors = new Map<string, Error>();
+  const sizes = new Map<string, number>();
+  const unique = [...new Set(ids)];
+  if (unique.length > 0) {
+    const check = git(["cat-file", "--batch-check"], options, unique.join("\n") + "\n").toString("utf8").split("\n");
+    for (const line of check) {
+      const m = /^([0-9a-f]+) (\S+)(?: ([0-9]+))?$/.exec(line.trim());
+      if (!m) continue;
+      const [, id, type, size] = m as unknown as [string, string, string, string | undefined];
+      if (type === "missing") {
+        errors.set(id, new Error(`The blob ${id} is not available in the local repository (a partial or shallow clone?). Git mode never fetches objects.`));
+      } else if (type !== "blob") {
+        errors.set(id, new Error(`Object ${id} is a ${type}, not a file.`));
+      } else if (Number(size) > (options.maxFileBytes ?? MAX_FILE_BYTES)) {
+        errors.set(id, new Error(`File too large (${size ?? "?"} bytes, limit ${options.maxFileBytes ?? MAX_FILE_BYTES}).`));
+      } else {
+        sizes.set(id, Number(size));
+      }
+    }
+  }
+
+  const limit = options.blobChunkBytes ?? BLOB_CHUNK_BYTES;
+  const chunks: string[][] = [];
+  const chunkOf = new Map<string, number>();
+  let bytes = 0;
+  for (const id of unique) {
+    const size = sizes.get(id);
+    if (size === undefined) continue;
+    const last = chunks.at(-1);
+    if (last === undefined || bytes + size > limit) {
+      chunks.push([id]);
+      bytes = size;
+    } else {
+      last.push(id);
+      bytes += size;
+    }
+    chunkOf.set(id, chunks.length - 1);
+  }
+
+  const remaining = new Map<string, number>();
+  for (const id of ids) remaining.set(id, (remaining.get(id) ?? 0) + 1);
+  const kept = new Map<string, string>();
+  return (id: string): string | Error => {
+    const known = errors.get(id);
+    if (known !== undefined) return known;
+    let text = kept.get(id);
+    if (text === undefined) {
+      const chunk = chunkOf.get(id);
+      if (chunk === undefined) return new Error(`git did not report object ${id}.`);
+      const blobs = chunks[chunk] as string[];
+      try {
+        for (const [blob, content] of readChunk(blobs, sizes, options)) {
+          if (blob === id || (remaining.get(blob) as number) > 0) kept.set(blob, content);
+        }
+      } catch (e) {
+        if (!(e instanceof GitError)) throw e;
+        for (const blob of blobs) errors.set(blob, new Error(e.message));
+        return errors.get(id) as Error;
+      }
+      text = kept.get(id) as string;
+    }
+    const left = (remaining.get(id) as number) - 1;
+    remaining.set(id, left);
+    if (left <= 0) kept.delete(id);
+    return text;
+  };
 }
 
 /**
@@ -306,10 +368,11 @@ export function gitBatchItems(range: GitRange, pathspecs: readonly string[] = []
     ...pairs.deleted.map((d) => d.id),
     ...pairs.added.map((a) => a.id),
   ];
-  const blobs = readBlobs(ids, options);
+  // The ids are listed in the order compareBatch reads them: each item's before side, then its after side.
+  const read = blobReader(ids, options);
   const reader = (id: string, path: string) => (): string => {
-    const v = blobs.get(id);
-    if (v === undefined || v instanceof Error) throw new Error(`${path}: ${v?.message ?? "not read"}`);
+    const v = read(id);
+    if (v instanceof Error) throw new Error(`${path}: ${v.message}`);
     return v;
   };
 
