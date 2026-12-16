@@ -84,6 +84,7 @@ npx vitest run test/diff.test.ts   # one test file
 | `src/report/` | Text and JSON output |
 | `vendor/osv-schema/` | The vendored OSV schema, its licence and its pinned hash |
 | `test/` | Vitest test files and fixtures |
+| `action.yml`, `action/run.sh` | The GitHub Action (see `docs/github-action.md`) |
 
 ## Legal
 

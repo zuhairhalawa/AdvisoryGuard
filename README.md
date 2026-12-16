@@ -170,6 +170,21 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 - run: npx advisoryguard diff advisories/before.json advisories/after.json --allow package-renamed
 ```
 
+### GitHub Action
+
+The repository is also a GitHub Action that runs `validate` or `diff` and fails the step like the CLI does:
+
+```yaml
+- uses: zuhairhalawa/AdvisoryGuard@v0.4.0   # better: the full commit SHA of the release
+  with:
+    command: diff
+    before: ${{ runner.temp }}/before.json
+    after: advisories/GHSA-xxxx-xxxx-xxxx.json
+```
+
+Inputs, outputs, what it downloads and a complete pull-request workflow are in
+[docs/github-action.md](docs/github-action.md).
+
 ### JSON output
 
 `--json` prints a stable object (`outputSchemaVersion: 1`) with `status` (`clean|review|invalid`),

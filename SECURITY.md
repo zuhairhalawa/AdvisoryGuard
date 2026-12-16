@@ -1,7 +1,8 @@
 # Security policy
 
 AdvisoryGuard is an offline, read-only command line tool. It never opens network connections, never executes
-content from the files it reads, and never writes to them.
+content from the files it reads, and never writes to them. The GitHub Action in this repository installs the
+published npm package and then runs the same CLI.
 
 ## Supported versions
 
@@ -22,7 +23,8 @@ discussion or pull request for a vulnerability.
 
 Useful things to include:
 
-- the AdvisoryGuard version and how you ran it (CLI or library), with the operating system and Node.js version;
+- the AdvisoryGuard version and how you ran it (CLI, library or GitHub Action), with the operating system and
+  Node.js version;
 - the input files or a way to make them, the command, and what happened;
 - what an attacker could achieve, as you see it.
 
@@ -31,8 +33,8 @@ Useful things to include:
 In scope: a crafted advisory file or file name that makes AdvisoryGuard crash, hang far beyond the documented
 limits, execute code, read or write files other than the ones it was given, make a network request, or print
 output that hides or misstates a finding (for example a terminal escape sequence that gets through the
-sanitizer). Also in scope: a problem in the release process that could let someone publish code that did not
-come from this repository.
+sanitizer). Also in scope: a problem in the release process or in the GitHub Action that could let someone
+publish or run code that did not come from this repository.
 
 Not in scope: whether an advisory's content is correct (AdvisoryGuard is a review aid and cannot decide that),
 the documented limitations in the README, and vulnerabilities in development-only dependencies that do not ship
