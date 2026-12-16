@@ -24,6 +24,8 @@ Output
 
 - JSON findings gain a `rule` field; `outputSchemaVersion` stays 1 (an added field is compatible).
 - The text report shows the rule id before each finding code.
+- Output is byte-identical for the same input and version, whatever the time zone, locale or platform; golden
+  files in `test/golden/` and a cross-locale check in `verify:pack` hold this in place.
 
 ## 0.4.0
 

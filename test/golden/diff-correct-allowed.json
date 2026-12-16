@@ -1,0 +1,53 @@
+{
+  "tool": "advisoryguard",
+  "toolVersion": "<VERSION>",
+  "outputSchemaVersion": 1,
+  "command": "diff",
+  "before": "test/fixtures/regression-before.json",
+  "after": "test/fixtures/regression-after-correct.json",
+  "advisoryId": "GHSA-4xq9-w7rh-c3p2",
+  "status": "clean",
+  "identical": false,
+  "summary": {
+    "error": 0,
+    "review": 0,
+    "warning": 0,
+    "info": 1,
+    "acknowledged": 1
+  },
+  "findings": [
+    {
+      "code": "package-renamed",
+      "rule": "AG222",
+      "level": "review",
+      "path": "affected[npm/@acme/parser].package.name",
+      "message": "Package name changed from \"@acme/parsr\" to \"@acme/parser\" (npm).",
+      "why": "The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.",
+      "before": "@acme/parsr",
+      "after": "@acme/parser",
+      "acknowledged": true
+    },
+    {
+      "code": "modified-updated",
+      "rule": "AG204",
+      "level": "info",
+      "path": "modified",
+      "message": "modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00.000Z. This is expected for any edit and is not a vulnerability change.",
+      "before": "2026-03-02T10:15:30Z",
+      "after": "2026-03-05T14:00:00.000Z"
+    }
+  ],
+  "validation": {
+    "before": {
+      "valid": true,
+      "schemaVersion": "1.6.0",
+      "findings": []
+    },
+    "after": {
+      "valid": true,
+      "schemaVersion": "1.6.0",
+      "findings": []
+    }
+  },
+  "exitCode": 0
+}

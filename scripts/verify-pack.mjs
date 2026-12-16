@@ -150,6 +150,18 @@ try {
     parsed?.findings?.filter((f) => f.code === "severity-removed").length === 2 && parsed?.exitCode === 1,
   );
 
+  // the same bytes in other time zones and locales (a separate process, so the locale really changes)
+  const outputs = new Set();
+  for (const extra of [{ TZ: "UTC", LANG: "C", LC_ALL: "C" }, { TZ: "Pacific/Kiritimati", LANG: "tr_TR.UTF-8", LC_ALL: "tr_TR.UTF-8" }, { TZ: "America/St_Johns", LANG: "ja_JP.UTF-8", LC_ALL: "ja_JP.UTF-8" }]) {
+    for (const args of [["diff", before, bug, "--json"], ["batch", join(fixtures, "batch", "before"), join(fixtures, "batch", "after"), "--json"]]) {
+      const r = spawnSync(process.execPath, [entry, ...args], { cwd: proj, encoding: "utf8", env: { ...env, ...extra } });
+      outputs.add(`${args[0]}:${r.status}:${r.stdout}`);
+    }
+  }
+  check("installed: byte-identical JSON in three time zones and locales", outputs.size === 2, `${outputs.size} distinct outputs for 2 commands`);
+  const batch = runEntry(["batch", join(fixtures, "batch", "before"), join(fixtures, "batch", "after")]);
+  check("installed (network blocked): batch over two snapshots => 1", batch.status === 1 && batch.stdout.includes("advisory-file-moved") && !batch.stderr.includes("NETWORK-ATTEMPT-BLOCKED"), `exit ${batch.status}`);
+
   // the library entry point works from the installed package too
   const libCode = 'import("advisoryguard").then((m) => { process.stdout.write(typeof m.diffFiles + "," + typeof m.validateFile + "," + m.VERSION); })';
   const lib = spawnSync(process.execPath, ["--input-type=module", "-e", libCode], { cwd: proj, encoding: "utf8", env });

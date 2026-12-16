@@ -225,6 +225,14 @@ Inputs, outputs, what it downloads and a complete pull-request workflow are in
 per-document `validation`, and `exitCode`. What may change in which release is set out in
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
+### Deterministic output
+
+The output is a function of the input bytes and the AdvisoryGuard version only: no clock, locale, time zone,
+randomness or directory-listing order is involved, and lines end in `\n` on every platform. The same files
+compared twice, on any machine, give byte-identical JSON (and byte-identical text with `--no-color`), so reports
+can be diffed, cached or hashed. `test/determinism.test.ts` pins the exact bytes of several reports in
+`test/golden/`, and `npm run verify:pack` compares the installed CLI's JSON across three time zones and locales.
+
 ### Rules
 
 Every finding has a permanent rule id (`AG001` to `AG303`) next to its code. `advisoryguard rules` lists them

@@ -1,0 +1,238 @@
+{
+  "tool": "advisoryguard",
+  "toolVersion": "<VERSION>",
+  "outputSchemaVersion": 1,
+  "command": "batch",
+  "source": {
+    "kind": "directories",
+    "before": "test/fixtures/batch/before",
+    "after": "test/fixtures/batch/after",
+    "unchanged": 1
+  },
+  "status": "review",
+  "summary": {
+    "files": 4,
+    "clean": 1,
+    "review": 3,
+    "invalid": 0,
+    "error": 0,
+    "modified": 1,
+    "added": 1,
+    "deleted": 1,
+    "renamed": 1,
+    "findings": {
+      "error": 0,
+      "review": 5,
+      "warning": 0,
+      "info": 4
+    },
+    "acknowledged": 0
+  },
+  "files": [
+    {
+      "path": "github-reviewed/GHSA-3f4g-5h6j-7r8m.json",
+      "beforePath": "github-reviewed/GHSA-3f4g-5h6j-7r8m.json",
+      "afterPath": null,
+      "change": "deleted",
+      "status": "review",
+      "advisoryId": "GHSA-3f4g-5h6j-7r8m",
+      "identical": false,
+      "summary": {
+        "error": 0,
+        "review": 1,
+        "warning": 0,
+        "info": 0,
+        "acknowledged": 0
+      },
+      "findings": [
+        {
+          "code": "advisory-file-deleted",
+          "rule": "AG301",
+          "level": "review",
+          "path": "$",
+          "message": "The advisory file github-reviewed/GHSA-3f4g-5h6j-7r8m.json was deleted.",
+          "why": "Consumers that mirror the database stop seeing this record, and nothing tells them it was retracted. If the advisory is wrong, marking it withdrawn keeps that signal; deleting it should be deliberate."
+        }
+      ],
+      "validation": {
+        "before": {
+          "valid": true,
+          "schemaVersion": "1.6.0",
+          "findings": []
+        },
+        "after": null
+      },
+      "error": null
+    },
+    {
+      "path": "github-reviewed/GHSA-4xq9-w7rh-c3p2.json",
+      "beforePath": "github-reviewed/GHSA-4xq9-w7rh-c3p2.json",
+      "afterPath": "github-reviewed/GHSA-4xq9-w7rh-c3p2.json",
+      "change": "modified",
+      "status": "review",
+      "advisoryId": "GHSA-4xq9-w7rh-c3p2",
+      "identical": false,
+      "summary": {
+        "error": 0,
+        "review": 3,
+        "warning": 0,
+        "info": 1,
+        "acknowledged": 0
+      },
+      "findings": [
+        {
+          "code": "severity-removed",
+          "rule": "AG210",
+          "level": "review",
+          "path": "severity[CVSS_V3]",
+          "message": "CVSS_V3 severity was removed: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H (base score 9.8, Critical).",
+          "why": "A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.",
+          "before": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        },
+        {
+          "code": "severity-removed",
+          "rule": "AG210",
+          "level": "review",
+          "path": "severity[CVSS_V4]",
+          "message": "CVSS_V4 severity was removed: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N.",
+          "why": "A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.",
+          "before": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+        },
+        {
+          "code": "package-renamed",
+          "rule": "AG222",
+          "level": "review",
+          "path": "affected[npm/@acme/parser].package.name",
+          "message": "Package name changed from \"@acme/parsr\" to \"@acme/parser\" (npm).",
+          "why": "The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.",
+          "before": "@acme/parsr",
+          "after": "@acme/parser"
+        },
+        {
+          "code": "modified-updated",
+          "rule": "AG204",
+          "level": "info",
+          "path": "modified",
+          "message": "modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00Z. This is expected for any edit and is not a vulnerability change.",
+          "before": "2026-03-02T10:15:30Z",
+          "after": "2026-03-05T14:00:00Z"
+        }
+      ],
+      "validation": {
+        "before": {
+          "valid": true,
+          "schemaVersion": "1.6.0",
+          "findings": []
+        },
+        "after": {
+          "valid": true,
+          "schemaVersion": "1.6.0",
+          "findings": [
+            {
+              "code": "no-severity",
+              "rule": "AG160",
+              "level": "warning",
+              "path": "severity",
+              "message": "No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit."
+            }
+          ]
+        }
+      },
+      "error": null
+    },
+    {
+      "path": "github-reviewed/GHSA-8h9j-2x3m-4p5q.json",
+      "beforePath": "unreviewed/GHSA-8h9j-2x3m-4p5q.json",
+      "afterPath": "github-reviewed/GHSA-8h9j-2x3m-4p5q.json",
+      "change": "renamed",
+      "status": "review",
+      "advisoryId": "GHSA-8h9j-2x3m-4p5q",
+      "identical": false,
+      "summary": {
+        "error": 0,
+        "review": 1,
+        "warning": 0,
+        "info": 2,
+        "acknowledged": 0
+      },
+      "findings": [
+        {
+          "code": "package-renamed",
+          "rule": "AG222",
+          "level": "review",
+          "path": "affected[npm/@acme/parser].package.name",
+          "message": "Package name changed from \"@acme/parsr\" to \"@acme/parser\" (npm).",
+          "why": "The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.",
+          "before": "@acme/parsr",
+          "after": "@acme/parser"
+        },
+        {
+          "code": "modified-updated",
+          "rule": "AG204",
+          "level": "info",
+          "path": "modified",
+          "message": "modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00.000Z. This is expected for any edit and is not a vulnerability change.",
+          "before": "2026-03-02T10:15:30Z",
+          "after": "2026-03-05T14:00:00.000Z"
+        },
+        {
+          "code": "advisory-file-moved",
+          "rule": "AG303",
+          "level": "info",
+          "path": "$",
+          "message": "The file moved from unreviewed/GHSA-8h9j-2x3m-4p5q.json to github-reviewed/GHSA-8h9j-2x3m-4p5q.json; the two versions were compared.",
+          "before": "unreviewed/GHSA-8h9j-2x3m-4p5q.json",
+          "after": "github-reviewed/GHSA-8h9j-2x3m-4p5q.json"
+        }
+      ],
+      "validation": {
+        "before": {
+          "valid": true,
+          "schemaVersion": "1.6.0",
+          "findings": []
+        },
+        "after": {
+          "valid": true,
+          "schemaVersion": "1.6.0",
+          "findings": []
+        }
+      },
+      "error": null
+    },
+    {
+      "path": "github-reviewed/GHSA-9q8w-7x6r-5c4v.json",
+      "beforePath": null,
+      "afterPath": "github-reviewed/GHSA-9q8w-7x6r-5c4v.json",
+      "change": "added",
+      "status": "clean",
+      "advisoryId": "GHSA-9q8w-7x6r-5c4v",
+      "identical": false,
+      "summary": {
+        "error": 0,
+        "review": 0,
+        "warning": 0,
+        "info": 1,
+        "acknowledged": 0
+      },
+      "findings": [
+        {
+          "code": "advisory-file-added",
+          "rule": "AG302",
+          "level": "info",
+          "path": "$",
+          "message": "A new advisory file was added: github-reviewed/GHSA-9q8w-7x6r-5c4v.json. It was validated; there is no earlier version to compare."
+        }
+      ],
+      "validation": {
+        "before": null,
+        "after": {
+          "valid": true,
+          "schemaVersion": "1.6.0",
+          "findings": []
+        }
+      },
+      "error": null
+    }
+  ],
+  "exitCode": 1
+}
