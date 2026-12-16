@@ -1,4 +1,4 @@
-import { diffTexts, sortFindings, validateText } from "./analyze.js";
+import { allowSet, diffTexts, sortFindings, validateText } from "./analyze.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { parseAdvisoryText } from "./load.js";
 import type { DiffStatus, Finding, Level, ValidationResult } from "./types.js";
@@ -129,6 +129,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
     if (item.change === "renamed") {
       const moved: Finding = {
         code: "advisory-file-moved",
+        rule: "AG303",
         level: "info",
         path: "$",
         message: `The file moved from ${item.beforePath ?? "?"} to ${item.afterPath ?? "?"}; the two versions were compared.`,
@@ -160,6 +161,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
     const findings: Finding[] = [
       {
         code: "advisory-file-added",
+        rule: "AG302",
         level: "info",
         path: "$",
         message: `A new advisory file was added: ${path}. It was validated; there is no earlier version to compare.`,
@@ -189,6 +191,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
       [
         {
           code: "advisory-file-deleted",
+          rule: "AG301",
           level: "review",
           path: "$",
           message: `The advisory file ${path} was deleted.`,
@@ -220,7 +223,7 @@ function compareItem(item: BatchItem, options: AnalyzeOptions, allow: ReadonlySe
 
 /** Compare every item. Results are sorted by path, so the order of the input never changes the report. */
 export function compareBatch(items: readonly BatchItem[], options: AnalyzeOptions = {}): BatchResult {
-  const allow = new Set(options.allow ?? []);
+  const allow = allowSet(options.allow);
   const files = items
     .map((item) => compareItem(item, options, allow))
     .sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));

@@ -31,7 +31,7 @@ The job only needs `contents: read`. The action writes nothing to the repository
 | `file` | for `validate` | | The OSV JSON advisory to check |
 | `before` | for `diff` | | The advisory before the edit |
 | `after` | for `diff` | | The advisory after the edit |
-| `allow` | no | | Comma-separated finding codes to acknowledge as intended, as `--allow`. They are still listed but no longer fail the step. Invalid data is never hidden. |
+| `allow` | no | | Comma-separated finding codes or rule ids (`package-renamed`, `AG222`) to acknowledge as intended, as `--allow`. They are still listed but no longer fail the step. Invalid data is never hidden. |
 | `fail-on` | no | `review` | `diff` only. `review` fails on changes that need review; `invalid` fails only on invalid data. |
 | `version` | no | this release's version | Exact `advisoryguard` version to run, such as `0.4.0` |
 | `cli-tarball` | no | | Path to a local `advisoryguard` `.tgz` to run instead. For testing unreleased code; this repository's CI uses it. |

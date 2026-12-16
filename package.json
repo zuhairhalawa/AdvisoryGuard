@@ -54,6 +54,7 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "verify:pack": "node scripts/verify-pack.mjs",
+    "docs:rules": "npm run build && node scripts/rules-docs.mjs",
     "verify:schema": "node scripts/osv-schema.mjs verify",
     "update:schema": "node scripts/osv-schema.mjs update",
     "prepack": "npm run build",

@@ -1,4 +1,5 @@
 import type { BatchResult } from "../core/batch.js";
+import type { Rule } from "../core/rules.js";
 import type { DiffResult, ValidationResult } from "../core/types.js";
 import { stringifyForTerminal } from "../core/util.js";
 import { VERSION } from "../version.js";
@@ -85,4 +86,9 @@ export function batchToJson(command: string, source: BatchSource, result: BatchR
     exitCode,
   };
   return stringifyForTerminal(payload);
+}
+
+/** `advisoryguard rules --json`. */
+export function rulesToJson(rules: readonly Rule[]): string {
+  return stringifyForTerminal({ tool: "advisoryguard", toolVersion: VERSION, outputSchemaVersion: OUTPUT_SCHEMA_VERSION, command: "rules", rules });
 }

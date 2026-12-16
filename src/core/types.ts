@@ -21,6 +21,8 @@ export type Level = "error" | "review" | "warning" | "info";
 export interface Finding {
   /** Stable machine-readable code, e.g. `severity-removed`. */
   code: string;
+  /** Permanent rule id, e.g. `AG210`; see src/core/rules.ts and docs/rules/. */
+  rule?: string;
   level: Level;
   /** Human-readable location, e.g. `severity[CVSS_V3]` or `affected[0].package.name`. */
   path: string;

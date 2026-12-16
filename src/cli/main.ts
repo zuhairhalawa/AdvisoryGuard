@@ -4,12 +4,13 @@ import { compareBatch } from "../core/batch.js";
 import type { BatchResult } from "../core/batch.js";
 import { GitError, gitBatchItems, parseRange } from "../core/git.js";
 import { AdvisoryIoError, readAdvisoryFile } from "../core/load.js";
+import { RULES, findRule } from "../core/rules.js";
 import { directoryBatchItems, pairsBatchItems } from "../core/snapshot.js";
 import { sanitizeForTerminal, stringifyForTerminal } from "../core/util.js";
-import { batchToJson, diffToJson, validateToJson } from "../report/json.js";
+import { batchToJson, rulesToJson, diffToJson, validateToJson } from "../report/json.js";
 import type { BatchSource } from "../report/json.js";
 import { createStyle } from "../report/style.js";
-import { renderBatch, renderDiff, renderValidate } from "../report/text.js";
+import { renderBatch, renderRules, renderDiff, renderValidate } from "../report/text.js";
 import { VERSION } from "../version.js";
 
 /** Process exit codes (stable, documented in the README). */
@@ -36,11 +37,12 @@ Usage:
   advisoryguard git-diff --staged [<base>] [options] [-- <path>...]
   advisoryguard batch <before-dir> <after-dir> [options]
   advisoryguard batch --pairs <list-file> [options]
+  advisoryguard rules [<rule-id-or-code>] [--json]
 
 Options:
   -f, --format <text|json>   Output format (default: text)
       --json                 Shortcut for --format json
-      --allow <codes>        Comma-separated finding codes to acknowledge as intended
+      --allow <codes>        Comma-separated finding codes or rule ids (AG210) to acknowledge as intended
                              (e.g. package-renamed,severity-changed). Repeatable.
       --fail-on <review|invalid>
                              diff and git-diff. "review" (default) exits 1 when changes
@@ -160,6 +162,16 @@ export function run(argv: readonly string[], io: CliIo): number {
   const style = createStyle(useColor(io, values["no-color"] === true, json));
 
   try {
+    if (command === "rules") {
+      if (files.length > 1) return usageError(io, "rules takes at most one rule id or code: advisoryguard rules [AG210]", json);
+      const wanted = files[0];
+      const rule = wanted === undefined ? undefined : findRule(wanted);
+      if (wanted !== undefined && rule === undefined) return usageError(io, `Unknown rule "${wanted}". Run "advisoryguard rules" for the list.`, json);
+      const list = rule === undefined ? RULES : [rule];
+      io.stdout.write((json ? rulesToJson(list) : renderRules(list, rule !== undefined)) + "\n");
+      return EXIT.OK;
+    }
+
     if (command === "validate") {
       if (files.length !== 1 || files[0] === undefined) {
         return usageError(io, "validate expects exactly one file: advisoryguard validate <advisory.json>", json);
@@ -220,5 +232,5 @@ export function run(argv: readonly string[], io: CliIo): number {
     throw e;
   }
 
-  return usageError(io, `Unknown command "${command}" (expected "validate", "diff", "git-diff" or "batch").`, json);
+  return usageError(io, `Unknown command "${command}" (expected "validate", "diff", "git-diff", "batch" or "rules").`, json);
 }

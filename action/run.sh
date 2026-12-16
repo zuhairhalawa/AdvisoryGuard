@@ -34,8 +34,8 @@ case "$fail_on" in
   review | invalid) ;;
   *) fail "The 'fail-on' input must be review or invalid." ;;
 esac
-if [ -n "$allow" ] && ! [[ "$allow" =~ ^[a-z0-9-]+(,[a-z0-9-]+)*$ ]]; then
-  fail "The 'allow' input must be a comma-separated list of finding codes, such as package-renamed,severity-changed."
+if [ -n "$allow" ] && ! [[ "$allow" =~ ^[A-Za-z0-9-]+(,[A-Za-z0-9-]+)*$ ]]; then
+  fail "The 'allow' input must be a comma-separated list of finding codes or rule ids, such as package-renamed,AG211."
 fi
 
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' 2> /dev/null ||

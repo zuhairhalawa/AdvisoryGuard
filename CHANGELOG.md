@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased (1.0.0)
+
+New commands
+
+- `git-diff`: compare every changed advisory file between two git revisions (`A..B`, `A B`), against a merge
+  base (`A...B`, what a pull request changes) or against the index (`--staged`), reading files from git objects
+  with no checkout and no network. See [docs/git-mode.md](docs/git-mode.md).
+- `batch`: compare two directory snapshots, or a list of before/after pairs, with a summary and per-file
+  results. See [docs/batch-mode.md](docs/batch-mode.md).
+- `rules`: list the rules, or explain one.
+
+Rules
+
+- Every finding now has a permanent rule id (`AG001` to `AG303`), shown in the text report and as `rule` in JSON.
+  Each rule has a page under [docs/rules/](docs/rules/README.md). `--allow` (and the Action's `allow` input)
+  accepts rule ids as well as codes.
+- New rules for file-level changes in `git-diff` and `batch`: `AG301 advisory-file-deleted` (review),
+  `AG302 advisory-file-added` (info), `AG303 advisory-file-moved` (info).
+- [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) sets out what may change in which kind of release.
+
+Output
+
+- JSON findings gain a `rule` field; `outputSchemaVersion` stays 1 (an added field is compatible).
+- The text report shows the rule id before each finding code.
+
 ## 0.4.0
 
 This release updates the vendored OSV schema, adds a GitHub Action, and is the first release meant to be built,

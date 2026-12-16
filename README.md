@@ -39,24 +39,24 @@ AdvisoryGuard diff
 
 Validation of test/fixtures/regression-after-bug.json
 
-WARNING no-severity  severity
+WARNING AG160 no-severity  severity
   No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit.
 
 Changes
 
-REVIEW  severity-removed  severity[CVSS_V3]
+REVIEW  AG210 severity-removed  severity[CVSS_V3]
   CVSS_V3 severity was removed: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H (base score 9.8, Critical).
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  severity-removed  severity[CVSS_V4]
+REVIEW  AG210 severity-removed  severity[CVSS_V4]
   CVSS_V4 severity was removed: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N.
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  package-renamed  affected[npm/@acme/parser].package.name
+REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
   Package name changed from "@acme/parsr" to "@acme/parser" (npm).
   Why: The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.
 
-INFO    modified-updated  modified
+INFO    AG204 modified-updated  modified
   modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00Z. This is expected for any edit and is not a vulnerability change.
 
 REVIEW REQUIRED (3 changes need review, 1 informational)
@@ -81,24 +81,24 @@ AdvisoryGuard diff
 
 Validation of test/fixtures/regression-after-bug.json
 
-WARNING no-severity  severity
+WARNING AG160 no-severity  severity
   No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit.
 
 Changes
 
-REVIEW  severity-removed  severity[CVSS_V3]
+REVIEW  AG210 severity-removed  severity[CVSS_V3]
   CVSS_V3 severity was removed: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H (base score 9.8, Critical).
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  severity-removed  severity[CVSS_V4]
+REVIEW  AG210 severity-removed  severity[CVSS_V4]
   CVSS_V4 severity was removed: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N.
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  package-renamed  affected[npm/@acme/parser].package.name
+REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
   Package name changed from "@acme/parsr" to "@acme/parser" (npm).
   Why: The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.
 
-INFO    modified-updated  modified
+INFO    AG204 modified-updated  modified
   modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00Z. This is expected for any edit and is not a vulnerability change.
 
 REVIEW REQUIRED (3 changes need review, 1 informational)
@@ -110,9 +110,9 @@ With a correct edit (same rename, severity intact, even if a tool reordered ever
 you only get the rename to confirm:
 
 ```text
-REVIEW  package-renamed  affected[npm/@acme/parser].package.name
+REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
   Package name changed from "@acme/parsr" to "@acme/parser" (npm).
-INFO    modified-updated  modified
+INFO    AG204 modified-updated  modified
 REVIEW REQUIRED (1 change needs review, 1 informational)
 ```
 
@@ -184,7 +184,7 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 | Option | Meaning |
 | --- | --- |
 | `-f, --format text\|json`, `--json` | Output format (default `text`). |
-| `--allow code1,code2` | Acknowledge intended review findings (e.g. `package-renamed`). They are still listed as `ALLOWED` but no longer fail the run. Never hides invalid data. |
+| `--allow code1,code2` | Acknowledge intended review findings by code or rule id (e.g. `package-renamed` or `AG222`). They are still listed as `ALLOWED` but no longer fail the run. Never hides invalid data. |
 | `--fail-on review\|invalid` | `diff` only. `review` (default) exits 1 on review findings; `invalid` only fails for invalid data. |
 | `--no-color` | Disable color (also honors `NO_COLOR`; `FORCE_COLOR` forces it). |
 
@@ -221,8 +221,15 @@ Inputs, outputs, what it downloads and a complete pull-request workflow are in
 ### JSON output
 
 `--json` prints a stable object (`outputSchemaVersion: 1`) with `status` (`clean|review|invalid`),
-`summary`, `findings[]` (`code`, `level`, `path`, `message`, `why`, `before`, `after`),
-per-document `validation`, and `exitCode`.
+`summary`, `findings[]` (`code`, `rule`, `level`, `path`, `message`, `why`, `before`, `after`),
+per-document `validation`, and `exitCode`. What may change in which release is set out in
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+### Rules
+
+Every finding has a permanent rule id (`AG001` to `AG303`) next to its code. `advisoryguard rules` lists them
+and `advisoryguard rules AG210` explains one; each has a page under [docs/rules/](docs/rules/README.md). Ids are
+never renumbered, reused or removed.
 
 ## What it checks
 

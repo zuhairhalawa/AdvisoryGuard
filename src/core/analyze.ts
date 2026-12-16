@@ -2,19 +2,26 @@ import { diffAdvisories } from "./diff/index.js";
 import { parseAdvisoryText, readAdvisoryFile } from "./load.js";
 import type { ParseResult } from "./load.js";
 import type { DiffResult, DiffStatus, Finding, Level, ValidationResult } from "./types.js";
+import { allowedCode, withRule } from "./rules.js";
 import { canonical, getOwn, isString } from "./util.js";
 import { validateAdvisory } from "./validate.js";
 
 export interface AnalyzeOptions {
-  /** Finding codes to acknowledge (suppress from the exit status). */
+  /** Finding codes or rule ids to acknowledge (suppress from the exit status). */
   allow?: readonly string[];
+}
+
+/** The set of finding codes an allow list names; entries may be codes or rule ids such as AG210. */
+export function allowSet(allow: readonly string[] | undefined): Set<string> {
+  return new Set((allow ?? []).map(allowedCode));
 }
 
 const LEVEL_ORDER: Record<Level, number> = { error: 0, review: 1, warning: 2, info: 3 };
 
 function validationFromParse(parsed: ParseResult): ValidationResult {
-  if (!parsed.ok) return { valid: false, schemaVersion: null, findings: [parsed.finding] };
-  return validateAdvisory(parsed.data, parsed.duplicateKeys);
+  if (!parsed.ok) return { valid: false, schemaVersion: null, findings: [withRule(parsed.finding)] };
+  const r = validateAdvisory(parsed.data, parsed.duplicateKeys);
+  return { ...r, findings: r.findings.map(withRule) };
 }
 
 /** Validate advisory JSON text. */
@@ -50,10 +57,10 @@ export function diffTexts(beforeText: string, afterText: string, options: Analyz
   let identical = false;
   if (pb.ok && pa.ok) {
     identical = canonical(pb.data) === canonical(pa.data);
-    findings = diffAdvisories(pb.data, pa.data);
+    findings = diffAdvisories(pb.data, pa.data).map(withRule);
   }
 
-  const allow = new Set(options.allow ?? []);
+  const allow = allowSet(options.allow);
   findings = findings.map((f) => (f.level === "review" && allow.has(f.code) ? { ...f, acknowledged: true } : f));
 
   const active = (f: Finding): boolean => f.acknowledged !== true;

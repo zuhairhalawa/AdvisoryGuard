@@ -1,3 +1,5 @@
+import { ruleMarkdown } from "../core/rules.js";
+import type { Rule } from "../core/rules.js";
 import type { BatchFileResult, BatchResult, FileStatus } from "../core/batch.js";
 import type { DiffResult, Finding, Level, ValidationResult } from "../core/types.js";
 import type { BatchSource } from "./json.js";
@@ -33,7 +35,8 @@ function indent(text: string, pad: string): string {
 
 function renderFinding(f: Finding, style: Style): string {
   const tag = f.acknowledged ? "ALLOWED" : LABEL[f.level];
-  const head = `${paint(style, f.acknowledged ? "info" : f.level, tag)} ${style.bold(f.code)}  ${style.dim(sanitizeForTerminal(f.path))}`;
+  const id = f.rule === undefined ? "" : `${f.rule} `;
+  const head = `${paint(style, f.acknowledged ? "info" : f.level, tag)} ${id}${style.bold(f.code)}  ${style.dim(sanitizeForTerminal(f.path))}`;
   const lines = [head, indent(sanitizeForTerminal(f.message), "  ")];
   if (f.why && !f.acknowledged) lines.push(indent(`${style.dim("Why:")} ${sanitizeForTerminal(f.why)}`, "  "));
   return lines.join("\n");
@@ -187,4 +190,11 @@ export function renderBatch(command: string, source: BatchSource, result: BatchR
     out.push(style.green(style.bold("OK")) + `: no changes require review${detail}.`);
   }
   return out.join("\n");
+}
+
+/** `advisoryguard rules`: one line per rule, or the full page for one rule. */
+export function renderRules(rules: readonly Rule[], one: boolean): string {
+  if (one && rules[0] !== undefined) return ruleMarkdown(rules[0]).trimEnd();
+  const width = Math.max(...rules.map((r) => r.code.length));
+  return rules.map((r) => `${r.id}  ${r.code.padEnd(width)}  ${r.levels.join("/").padEnd(14)}  ${r.summary}`).join("\n");
 }
