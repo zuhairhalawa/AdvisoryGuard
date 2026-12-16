@@ -16,7 +16,8 @@ authors:
 repository-code: "https://github.com/zuhairhalawa/AdvisoryGuard"
 url: "https://www.npmjs.com/package/advisoryguard"
 license: MIT
-version: 0.4.0
+version: 0.4.1
+doi: 10.5281/zenodo.25306881
 keywords:
   - osv
   - security advisory
