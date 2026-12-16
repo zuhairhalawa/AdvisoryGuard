@@ -160,7 +160,7 @@ jobs:
           allow: package-renamed
           cli-tarball: ${{ steps.tarball.outputs.path }}
 
-      - name: git-diff wiring (HEAD against itself: nothing differs)
+      - name: "git-diff wiring (HEAD against itself: nothing differs)"
         id: gitdiff
         uses: ./
         with:
