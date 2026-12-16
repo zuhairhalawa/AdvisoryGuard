@@ -53,6 +53,18 @@ Output
 - Output is byte-identical for the same input and version, whatever the time zone, locale or platform; golden
   files in `test/golden/` and a cross-locale check in `verify:pack` hold this in place.
 
+## 0.4.1
+
+No source code changed: the CLI, the library, every finding code and every exit code behave as in 0.4.0. See the
+[release notes](https://github.com/zuhairhalawa/AdvisoryGuard/blob/main/docs/release-notes-v0.4.1.md).
+
+- The `description` in `action.yml` is shorter, 107 characters instead of 187, because GitHub Marketplace
+  requires fewer than 125. The action's name, branding, inputs, outputs and behavior are unchanged.
+- `CITATION.cff` now has the Zenodo DOI `10.5281/zenodo.25306881`, which stands for all versions and points to the
+  latest one. The README has a DOI badge and a short "Cite" section.
+- Examples that name the action or the tarball now use 0.4.1.
+- 0.4.0 remains valid and is not affected. Its own DOI is `10.5281/zenodo.25306882`.
+
 ## 0.4.0
 
 This release updates the vendored OSV schema, adds a GitHub Action, and is the first release meant to be built,
@@ -97,8 +109,8 @@ Project
 - CI measures coverage and fails below a floor set just under the measured values (statements 95.30%, branches
   87.62%, functions 100%, lines 97.13%). CodeQL, OpenSSF Scorecard and Dependabot are configured, and every
   action is pinned to a full commit SHA.
-- Development dependencies updated for advisories in `cross-spawn`, `minimatch` and `semver`. None of them is
-  part of the published package.
+- Development dependencies updated for advisories in `cross-spawn`, `minimatch`, `semver` and `vite`. None of
+  them is part of the published package.
 - The README no longer says that nothing warned the editor in the founding incident, and has a new "How this
   compares" section.
 - The README documents the library API: what the package exports, an example, and that before 1.0 a minor

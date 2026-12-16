@@ -1,7 +1,5 @@
 name: AdvisoryGuard
-description: >-
-  Validate an OSV security advisory against the OSV schema, or diff two versions of one and flag removed
-  CVSS vectors, ranges, references and other risky changes. Offline and deterministic.
+description: Validate an OSV advisory, or diff two versions of one and flag removed CVSS vectors, ranges and references.
 author: zuhairhalawa
 branding:
   icon: shield
