@@ -59,7 +59,7 @@ they differ.
 | [AG151](AG151.md) | `unsafe-url-scheme` | warning | A reference URL uses the javascript:, vbscript: or data: scheme. |
 | [AG152](AG152.md) | `duplicate-reference` | warning | The same reference URL is listed more than once. |
 | [AG153](AG153.md) | `invalid-cwe-id` | error | A database_specific.cwe_ids entry is not a CWE id. |
-| [AG154](AG154.md) | `invalid-github-severity` | warning | database_specific.severity is not one of GitHub's labels. |
+| [AG154](AG154.md) | `invalid-github-severity` | warning | database_specific.severity on a GHSA record is not one of GitHub's labels. |
 | [AG160](AG160.md) | `no-severity` | warning | The record has no CVSS severity. |
 | [AG161](AG161.md) | `no-affected` | warning | The record lists no affected packages. |
 | [AG162](AG162.md) | `no-references` | warning | The record lists no references. |

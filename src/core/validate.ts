@@ -391,8 +391,17 @@ function checkStringList(list: JsonValue | undefined, path: string, id: string |
   }
 }
 
-/** GitHub Advisory Database extensions live under database_specific (free-form in OSV). */
-function checkGithubExtensions(data: JsonObject, out: Finding[]): void {
+/** Whether a record comes from the GitHub Advisory Database, judged by its GHSA id. */
+function isGithubRecord(id: string | null): id is string {
+  return id !== null && id.toUpperCase().startsWith("GHSA-");
+}
+
+/**
+ * GitHub Advisory Database extensions live under database_specific (free-form in OSV). Other databases
+ * use the same names with their own conventions (Bitnami writes "Medium" or "Unknown" as severity), so
+ * GitHub's severity labels are checked only on GHSA records.
+ */
+function checkGithubExtensions(data: JsonObject, id: string | null, out: Finding[]): void {
   const dbs = getOwn(data, "database_specific");
   if (!isObject(dbs)) return;
   const cwes = getOwn(dbs, "cwe_ids");
@@ -416,6 +425,7 @@ function checkGithubExtensions(data: JsonObject, out: Finding[]): void {
       });
     }
   }
+  if (!isGithubRecord(id)) return;
   const sev = getOwn(dbs, "severity");
   // GitHub emits null for records without a label; that is normal.
   if (sev !== undefined && sev !== null && (!isString(sev) || !GITHUB_SEVERITIES.includes(sev))) {
@@ -508,7 +518,7 @@ export function validateAdvisory(data: JsonObject, duplicateKeys: DuplicateKey[]
 
   // Additional checks (not expressed by the schema, or giving better diagnostics).
   const id = isString(getOwn(data, "id")) ? (getOwn(data, "id") as string) : null;
-  if (id !== null && id.toUpperCase().startsWith("GHSA-") && !GHSA_ID.test(id)) {
+  if (isGithubRecord(id) && !GHSA_ID.test(id)) {
     findings.push({ code: "invalid-ghsa-id", level: "warning", path: "id", message: `"${shorten(id, 40)}" does not look like a valid GHSA id (GHSA-xxxx-xxxx-xxxx).` });
   }
 
@@ -525,7 +535,7 @@ export function validateAdvisory(data: JsonObject, duplicateKeys: DuplicateKey[]
   checkSeverityList(getOwn(data, "severity"), "severity", findings);
   checkAffected(getOwn(data, "affected"), findings);
   checkReferences(getOwn(data, "references"), findings);
-  checkGithubExtensions(data, findings);
+  checkGithubExtensions(data, id, findings);
 
   // Completeness hints (warnings only; many valid records legitimately omit these).
   const hasTopSeverity = asArray(getOwn(data, "severity")).length > 0;

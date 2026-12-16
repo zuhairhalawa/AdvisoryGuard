@@ -29,6 +29,9 @@ Rules
 - New rules for file-level changes in `git-diff` and `batch`: `AG301 advisory-file-deleted` (review),
   `AG302 advisory-file-added` (info), `AG303 advisory-file-moved` (info).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) sets out what may change in which kind of release.
+- `AG154 invalid-github-severity` is checked only on records with a GHSA id. Other databases use their own
+  labels in `database_specific.severity` (Bitnami's vulndb writes `Medium`, `High`, `Unknown`), and every one of
+  their records got this warning.
 
 Tests
 

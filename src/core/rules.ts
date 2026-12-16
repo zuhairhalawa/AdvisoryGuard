@@ -84,7 +84,7 @@ export const RULES: readonly Rule[] = [
   rule("AG151", "unsafe-url-scheme", "validate", W, "A reference URL uses the javascript:, vbscript: or data: scheme.", "These schemes do not belong in advisory references."),
   rule("AG152", "duplicate-reference", "validate", W, "The same reference URL is listed more than once.", "Usually harmless, but often a sign of a copy-and-paste edit."),
   rule("AG153", "invalid-cwe-id", "validate", E, "A database_specific.cwe_ids entry is not a CWE id.", 'CWE ids have the form "CWE-79".'),
-  rule("AG154", "invalid-github-severity", "validate", W, "database_specific.severity is not one of GitHub's labels.", "GitHub uses LOW, MODERATE, HIGH and CRITICAL (or null)."),
+  rule("AG154", "invalid-github-severity", "validate", W, "database_specific.severity on a GHSA record is not one of GitHub's labels.", "GitHub uses LOW, MODERATE, HIGH and CRITICAL (or null). Checked only on records with a GHSA id: other databases, such as Bitnami's, use their own labels in this field."),
   rule("AG160", "no-severity", "validate", W, "The record has no CVSS severity.", "Many valid records have none, but if this one had a vector before an edit, make sure it was not dropped."),
   rule("AG161", "no-affected", "validate", W, "The record lists no affected packages.", "Only withdrawn records normally have none."),
   rule("AG162", "no-references", "validate", W, "The record lists no references.", "References document where the information comes from and where the fix is."),
