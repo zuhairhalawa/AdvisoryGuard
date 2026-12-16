@@ -1,10 +1,15 @@
 # Hook for the pre-commit framework (https://pre-commit.com). It compares what is staged with HEAD, so it
 # sees every staged advisory file at once, including deletions and moves.
+#
+# pre-commit gives hooks only staged files that still exist, so a commit that only deletes an advisory would
+# give this hook no files, and a hook with no files is skipped. The hook therefore runs on every commit
+# (always_run) and finds the staged advisory files itself, so it takes no file names (pass_filenames: false).
+# To limit it to a directory, override the entry: advisoryguard git-diff --staged -- advisories/
 - id: advisoryguard
   name: AdvisoryGuard (staged advisory changes)
   description: Flags staged edits to OSV advisory files that remove data or change severity, packages or ranges.
   entry: advisoryguard git-diff --staged
   language: node
   pass_filenames: false
-  files: \.json$
+  always_run: true
   minimum_pre_commit_version: "3.2.0"

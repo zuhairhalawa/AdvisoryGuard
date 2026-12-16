@@ -182,6 +182,20 @@ describe("git-diff --staged", () => {
       r.cleanup();
     }
   });
+
+  it("a commit that only deletes an advisory needs review (what the pre-commit hook relies on)", () => {
+    const r = createRepo();
+    try {
+      r.write(ADV, base());
+      r.commit("one");
+      r.git("rm", "-q", ADV);
+      const res = cli(["git-diff", "-C", r.dir, "--staged"]);
+      expect(res.code).toBe(EXIT.REVIEW);
+      expect(res.out).toContain("AG301 advisory-file-deleted");
+    } finally {
+      r.cleanup();
+    }
+  });
 });
 
 describe("git-diff on invalid data", () => {

@@ -23,3 +23,18 @@ describe("repository YAML files", () => {
     expect(typeof doc.toJS()).toBe("object");
   });
 });
+
+describe("the pre-commit hook", () => {
+  // pre-commit lists staged files with --diff-filter=ACMRTUXB and drops paths that no longer exist, so a commit
+  // that only deletes an advisory gives the hook no files. A hook without always_run is then skipped, and the
+  // deletion (AG301) is never reported. The hook finds the staged changes itself (git-diff --staged), so it
+  // must run on every commit and must not be given file names.
+  it("runs on every commit and reads the staged changes itself", () => {
+    const hooks = parseDocument(readFileSync(join(root, ".pre-commit-hooks.yaml"), "utf8")).toJS() as Record<string, unknown>[];
+    const hook = hooks.find((h) => h.id === "advisoryguard");
+    expect(hook).toBeDefined();
+    expect(hook?.entry).toBe("advisoryguard git-diff --staged");
+    expect(hook?.always_run).toBe(true);
+    expect(hook?.pass_filenames).toBe(false);
+  });
+});

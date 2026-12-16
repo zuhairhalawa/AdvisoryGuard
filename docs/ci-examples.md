@@ -65,8 +65,10 @@ repos:
 ```
 
 The hook runs `advisoryguard git-diff --staged`: it compares HEAD with what is staged, so a deleted or moved
-advisory is seen as well as an edited one. To limit it to a directory, override the entry:
-`entry: advisoryguard git-diff --staged -- advisories/`.
+advisory is seen as well as an edited one. It runs on every commit (`always_run: true`): pre-commit gives hooks
+only staged files that still exist, so with a file filter a commit that only deletes an advisory would skip the
+hook. When no advisory file is staged it reports "No advisory files differ" and passes. To limit it to a
+directory, override the entry: `entry: advisoryguard git-diff --staged -- advisories/`.
 
 Without the framework, as `.git/hooks/pre-commit` (executable):
 
