@@ -10,7 +10,7 @@ action does download the CLI from the npm registry once per run, as described un
 ## Usage
 
 ```yaml
-- uses: zuhairhalawa/AdvisoryGuard@v0.4.0   # better: the full commit SHA of the release
+- uses: zuhairhalawa/AdvisoryGuard@v0.4.1   # better: the full commit SHA of the release
   with:
     command: diff
     before: ${{ runner.temp }}/before.json
@@ -57,7 +57,7 @@ the npm registry into the runner's temporary directory, with install scripts dis
 attestation of every package that has one. Releases from 0.4.0 on are published with npm provenance, so the
 attestation ties the CLI to this repository's release workflow. The step fails if any check fails.
 
-The version is exact, not a range. With `@v0.4.0` the action runs `advisoryguard@0.4.0` and nothing newer.
+The version is exact, not a range. With `@v0.4.1` the action runs `advisoryguard@0.4.1` and nothing newer.
 
 ## Handling of advisory content
 

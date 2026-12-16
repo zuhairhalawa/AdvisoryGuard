@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1
+
+No source code changed: the CLI, the library, every finding code and every exit code behave as in 0.4.0. See the
+[release notes](https://github.com/zuhairhalawa/AdvisoryGuard/blob/main/docs/release-notes-v0.4.1.md).
+
+- The `description` in `action.yml` is shorter, 107 characters instead of 187, because GitHub Marketplace
+  requires fewer than 125. The action's name, branding, inputs, outputs and behavior are unchanged.
+- `CITATION.cff` now has the Zenodo DOI `10.5281/zenodo.25306881`, which stands for all versions and points to the
+  latest one. The README has a DOI badge and a short "Cite" section.
+- Examples that name the action or the tarball now use 0.4.1.
+- 0.4.0 remains valid and is not affected. Its own DOI is `10.5281/zenodo.25306882`.
+
 ## 0.4.0
 
 This release updates the vendored OSV schema, adds a GitHub Action, and is the first release meant to be built,

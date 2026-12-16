@@ -1,5 +1,8 @@
 # AdvisoryGuard
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25306881.svg)](https://doi.org/10.5281/zenodo.25306881)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18256/badge)](https://www.bestpractices.dev/projects/18256)
+
 Catch accidental data loss and risky metadata changes **before** you submit an edit to a
 [GitHub Security Advisory](https://docs.github.com/en/code-security/security-advisories) /
 [OSV](https://ossf.github.io/osv-schema/) record.
@@ -136,8 +139,8 @@ git clone https://github.com/zuhairhalawa/AdvisoryGuard.git
 cd AdvisoryGuard
 npm ci
 npm run build
-npm pack                       # creates advisoryguard-0.4.0.tgz
-npm install --global ./advisoryguard-0.4.0.tgz
+npm pack                       # creates advisoryguard-0.4.1.tgz
+npm install --global ./advisoryguard-0.4.1.tgz
 ```
 
 ## Usage
@@ -184,7 +187,7 @@ JSON output), and the full set is defined where the findings are raised, in
 The repository is also a GitHub Action that runs `validate` or `diff` and fails the step like the CLI does:
 
 ```yaml
-- uses: zuhairhalawa/AdvisoryGuard@v0.4.0   # better: the full commit SHA of the release
+- uses: zuhairhalawa/AdvisoryGuard@v0.4.1   # better: the full commit SHA of the release
   with:
     command: diff
     before: ${{ runner.temp }}/before.json
@@ -407,6 +410,13 @@ Security reports: [SECURITY.md](SECURITY.md). Governance: [GOVERNANCE.md](GOVERN
 How releases are made and how to verify one: [docs/RELEASING.md](docs/RELEASING.md).
 
 Third-party material: see `THIRD_PARTY_NOTICES.md` (OSV schema: Apache-2.0; test data: CC BY 4.0).
+
+## Cite
+
+To cite AdvisoryGuard, use the metadata in [CITATION.cff](CITATION.cff). Releases are archived on Zenodo. The
+DOI [10.5281/zenodo.25306881](https://doi.org/10.5281/zenodo.25306881) stands for all versions and always points
+to the latest one. Each version has its own DOI; for example, 0.4.0 is
+[10.5281/zenodo.25306882](https://doi.org/10.5281/zenodo.25306882).
 
 ## License
 
