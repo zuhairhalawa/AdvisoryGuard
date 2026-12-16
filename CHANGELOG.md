@@ -27,6 +27,13 @@ Rules
   `AG302 advisory-file-added` (info), `AG303 advisory-file-moved` (info).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) sets out what may change in which kind of release.
 
+Tests
+
+- Property-based tests (`test/properties.test.ts`, [fast-check](https://github.com/dubzzz/fast-check), MIT,
+  development only) generate valid records and check that removing any non-empty value anywhere needs review or
+  makes the record invalid, that reordering keys changes nothing, that parsing never throws, that YAML round-trips,
+  and that batch results do not depend on file order. The seed is fixed; `FC_SEED` and `FC_RUNS` explore more.
+
 Output
 
 - JSON findings gain a `rule` field; `outputSchemaVersion` stays 1 (an added field is compatible).
