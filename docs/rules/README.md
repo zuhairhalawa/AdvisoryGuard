@@ -19,7 +19,7 @@ they differ.
 | [AG005](AG005.md) | `duplicate-key` | error | A key appears twice in one JSON object. |
 | [AG006](AG006.md) | `not-osv-format` | error | The file is a GitHub REST or GraphQL advisory object, not an OSV record. |
 | [AG007](AG007.md) | `invalid-yaml` | error | A .yaml or .yml file is not valid YAML, or uses YAML that has no JSON equivalent. |
-| [AG008](AG008.md) | `yaml-implicit-type` | warning | An unquoted YAML value was read as a number, boolean or null that is spelled differently. |
+| [AG008](AG008.md) | `yaml-implicit-type` | warning | An unquoted YAML value or key was read as a number, boolean or null that is spelled differently. |
 
 ## Validating one record (AG1xx)
 

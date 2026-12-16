@@ -51,8 +51,9 @@ before and after files. See
 
 `.yaml` and `.yml` files are read as YAML 1.2 with the core schema, so `yes`, `no` and dates stay text. Anything
 without a JSON equivalent is rejected (`AG007`), and an unquoted value that YAML turns into a differently spelled
-number, such as the version `2.10` read as `2.1`, is reported (`AG008`). `git-diff` and `batch` include YAML
-files only with `--yaml`.
+number, such as the version `2.10` read as `2.1`, is reported (`AG008`). Mapping keys follow the same tag
+rules, and a key such as `2.10:` is kept as written, `"2.10"`, and reported (`AG008`). `git-diff` and `batch`
+include YAML files only with `--yaml`.
 
 ### Rule ids
 

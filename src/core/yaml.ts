@@ -116,7 +116,24 @@ export function parseYamlAdvisory(text: string): YamlParse {
       for (const pair of node.items) {
         const keyNode = pair.key as YamlNode | null;
         if (!isScalar(keyNode)) throw new YamlProblem("invalid-yaml", `a mapping key is not a plain value${at(keyNode?.range?.[0] ?? node.range?.[0])}`);
-        const key = String(keyNode.value);
+        const keyWhere = at(keyNode.range?.[0]);
+        if (keyNode.tag !== undefined && !CORE_TAGS.has(keyNode.tag)) {
+          throw new YamlProblem("invalid-yaml", `the tag ${keyNode.tag} has no JSON equivalent${keyWhere}`);
+        }
+        // JSON keys are text. A key YAML reads as a number, boolean or null (2.10, ~, 0x10) is kept as it is
+        // written, not respelled (2.1, null, 16); if YAML would spell it differently, other readers may, so
+        // that is reported as for a value.
+        const keyValue = keyNode.value;
+        const key = typeof keyValue === "string" ? keyValue : String(keyNode.source);
+        if (typeof keyValue !== "string" && keyNode.type === "PLAIN" && key !== String(keyValue)) {
+          const kind = keyValue === null ? "null" : `the ${typeof keyValue} ${String(keyValue)}`;
+          warnings.push({
+            code: "yaml-implicit-type",
+            level: "warning",
+            path: `${path}.${key}`.slice(2),
+            message: `Unquoted key ${key} is read by YAML as ${kind}${keyWhere}. It was kept as written; quote it ('${key}') so that every YAML reader sees the same key.`,
+          });
+        }
         if (seen.has(key)) duplicateKeys.push({ path, key });
         seen.add(key);
         // Later values win, as with JSON.parse; the duplicate is reported.

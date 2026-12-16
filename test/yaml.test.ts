@@ -158,6 +158,32 @@ describe("reading YAML", () => {
     }
   });
 
+  it("mapping keys follow the same tag rules as values", () => {
+    for (const text of ["id: x\n? !!binary aGk=\n: 1\n", "id: x\ndatabase_specific:\n  !!binary aGk=: 1\n"]) {
+      const r = parse(text);
+      expect(r.ok, text).toBe(false);
+      expect(!r.ok && r.finding.code, text).toBe("invalid-yaml");
+      expect(!r.ok && r.finding.message, text).toMatch(/the tag tag:yaml.org,2002:binary has no JSON equivalent \(line [0-9]+, column [0-9]+\)/);
+    }
+    // Tags the core schema does not know at all are refused by the parser itself.
+    const set = parse("id: x\n!!set k: 1\n");
+    expect(!set.ok && set.finding.message).toContain("Unresolved tag");
+    const tagged = parse("id: x\n!!str k: 1\n!!int 7: 2\n");
+    expect(tagged.ok && tagged.data).toEqual({ id: "x", k: 1, "7": 2 });
+  });
+
+  it("a key YAML reads as a number, boolean or null is kept as written, and reported when spelled differently", () => {
+    const p = parse("id: x\ndatabase_specific:\n  2.10: a\n  0x10: b\n  ~: c\n  1e3: d\n  .inf: e\n  7: f\n  true: g\n  null: h\n  '2.1': i\n");
+    expect(p.ok && p.data.database_specific).toEqual({ "2.10": "a", "0x10": "b", "~": "c", "1e3": "d", ".inf": "e", "7": "f", true: "g", null: "h", "2.1": "i" });
+    const r = validateText("id: x\ndatabase_specific:\n  2.10: a\n  0x10: b\n  ~: c\n  7: d\n  true: e\n  '2.1': f\n", "yaml");
+    const implicit = r.findings.filter((f) => f.code === "yaml-implicit-type");
+    expect(implicit.map((f) => f.path)).toEqual(["database_specific.2.10", "database_specific.0x10", "database_specific.~"]);
+    const first = implicit.find((f) => f.path === "database_specific.2.10");
+    expect(first).toMatchObject({ rule: "AG008", level: "warning" });
+    expect(first?.message).toContain("Unquoted key 2.10 is read by YAML as the number 2.1 (line 3, column 3)");
+    expect(first?.message).toContain("kept as written");
+  });
+
   it("explicit core tags are accepted", () => {
     const p = parse("id: !!str x\nn: !!int 3\nm: !!map {a: 1}\n");
     expect(p.ok && p.data).toEqual({ id: "x", n: 3, m: { a: 1 } });

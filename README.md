@@ -177,7 +177,8 @@ directory after `--` as well. YAML is read as YAML 1.2 with the core schema, thr
 [`yaml`](https://github.com/eemeli/yaml) package: `yes`, `no` and timestamps stay strings, and anything without a
 JSON equivalent (custom tags, `!!binary`, `.inf`, several documents in one file) is rejected (`AG007`). An
 unquoted value that YAML reads as a number spelled differently, such as the version `2.10` read as `2.1`, is
-reported (`AG008`). A YAML record and its JSON form compare as identical. YAML files may be at most 1 MiB (the
+reported (`AG008`). Mapping keys follow the same tag rules; a key YAML reads as a number, boolean or null is kept
+as written (`2.10:` stays `"2.10"`), and reported (`AG008`) if YAML would spell it differently. A YAML record and its JSON form compare as identical. YAML files may be at most 1 MiB (the
 largest PyPA record was 36 kB on 2026-12-16), because the YAML parser needs far more memory per byte than
 `JSON.parse`; aliases may repeat at most 10,000 values in total. A larger record can be checked as JSON.
 

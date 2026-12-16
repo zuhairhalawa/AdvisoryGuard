@@ -33,6 +33,9 @@ Input
 - YAML files may be at most 1 MiB (JSON files may still be 25 MB), and aliases may repeat at most 10,000 values in
   total, because the YAML parser needs far more memory per byte than `JSON.parse`. Both are reported as
   `AG007 invalid-yaml`. The largest of the 7,952 PyPA records was 36 kB on 2026-12-16.
+- YAML mapping keys follow the same tag rules as values (`? !!binary ...` is `AG007`). A key YAML reads as a
+  number, boolean or null is kept as written (`2.10:` is the key `"2.10"`, not `"2.1"`), and reported as
+  `AG008` if YAML would spell it differently.
 
 Changed
 
