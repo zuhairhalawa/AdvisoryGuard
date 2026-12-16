@@ -32,6 +32,12 @@ Rules
 - `AG154 invalid-github-severity` is checked only on records with a GHSA id. Other databases use their own
   labels in `database_specific.severity` (Bitnami's vulndb writes `Medium`, `High`, `Unknown`), and every one of
   their records got this warning.
+- New rule `AG239 reference-url-corrected` (info). A reference whose URL was corrected to another spelling of
+  the same address (scheme added, http changed to https, a misspelt scheme fixed, surrounding punctuation, a
+  leading `www.` or a trailing slash removed) is reported once, with both spellings, instead of as
+  `reference-removed` (review) plus `reference-added`. A change that makes a URL worse (https to http, scheme
+  removed, punctuation added) or points to another address is reported as before, and the reference's other
+  keys are still compared.
 
 Tests
 

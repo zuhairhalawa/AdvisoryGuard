@@ -100,6 +100,7 @@ they differ.
 | [AG234](AG234.md) | `versions-removed` | review | Explicitly listed affected versions were removed. |
 | [AG235](AG235.md) | `versions-added` | review | Explicitly listed affected versions were added. |
 | [AG236](AG236.md) | `sibling-package-unchanged` | review | A range end changed for one package but not for another that had the same version data. |
+| [AG239](AG239.md) | `reference-url-corrected` | info | A reference URL was corrected to another spelling of the same address. |
 | [AG240](AG240.md) | `reference-removed` | review | A reference was removed. |
 | [AG241](AG241.md) | `reference-added` | info | A reference was added. |
 | [AG242](AG242.md) | `reference-type-changed` | info | A reference's type changed. |

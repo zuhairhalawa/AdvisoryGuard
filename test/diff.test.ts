@@ -434,6 +434,101 @@ describe("references, aliases, CWE, text and other metadata", () => {
   });
 });
 
+describe("a corrected reference URL is one change, not a removal and an addition", () => {
+  const RELEASE = "https://github.com/acme/parser/releases/tag/v2.4.1";
+  /** Before and after differ only in references[3] (type WEB in the base record). */
+  const pair = (from: string, to: string, fromType = "WEB", toType = fromType) =>
+    diff(
+      edit((d) => (d.references[3] = { type: fromType, url: from })),
+      edit((d) => (d.references[3] = { type: toType, url: to })),
+    );
+
+  for (const [what, from, to] of [
+    // Shape of pypa/advisory-database#428: a trailing comma removed.
+    ["a trailing comma removed", "https://github.com/keylime/keylime/security/advisories/GHSA-jf66-3q76-h5p5,", "https://github.com/keylime/keylime/security/advisories/GHSA-jf66-3q76-h5p5"],
+    // Shape of ossf/malicious-packages#1640: a scheme-less URL given https://.
+    ["a missing scheme added", "www.getsafety.com/blog/malicious-package", "https://www.getsafety.com/blog/malicious-package"],
+    ["http changed to https", "http://github.com/acme/parser/releases/tag/v2.4.1", RELEASE],
+    ["a misspelt scheme corrected", "htps://github.com/acme/parser/releases/tag/v2.4.1", RELEASE],
+    ["a missing colon added", "https//github.com/acme/parser/releases/tag/v2.4.1", RELEASE],
+    ["a leading www. removed", "https://www.github.com/acme/parser/releases/tag/v2.4.1", RELEASE],
+    ["surrounding brackets and a full stop removed", "<https://github.com/acme/parser/releases/tag/v2.4.1>.", RELEASE],
+    ["a trailing full stop removed after a balanced parenthesis", "https://en.wikipedia.org/wiki/Prototype_(computing).", "https://en.wikipedia.org/wiki/Prototype_(computing)"],
+  ] as const) {
+    it(`${what}`, () => {
+      const r = pair(from, to);
+      expect(codes(r)).toEqual(["reference-url-corrected"]);
+      expect(r.status).toBe("clean");
+      const f = r.findings[0];
+      expect(f?.level).toBe("info");
+      expect(f?.path).toBe("references");
+      expect(f?.before).toBe(from);
+      expect(f?.after).toBe(to);
+      expect(f?.message).toContain(from);
+      expect(f?.message).toContain(to);
+    });
+  }
+
+  it("mentions a type that was added in the same edit", () => {
+    const r = diff(
+      edit((d) => (d.references[3] = { type: "WEB", url: "http://example.org/report" })),
+      edit((d) => {
+        d.references[3] = { type: "WEB", url: "https://example.org/report" };
+        d.references.push({ type: "ARTICLE", url: "https://example.org/report" });
+      }),
+    );
+    expect(codes(r)).toEqual(["reference-url-corrected"]);
+    expect(r.findings[0]?.message).toContain("ARTICLE");
+  });
+
+  it("still compares the other keys of the corrected reference", () => {
+    const r = diff(
+      edit((d) => (d.references[3] = { type: "WEB", url: "www.example.org/report", note: "kept by hand" })),
+      edit((d) => (d.references[3] = { type: "WEB", url: "https://www.example.org/report" })),
+    );
+    expect(codes(r).sort()).toEqual(["field-removed", "reference-url-corrected"]);
+    expect(r.status).toBe("review");
+  });
+
+  for (const [what, from, to] of [
+    ["https changed to http", RELEASE, "http://github.com/acme/parser/releases/tag/v2.4.1"],
+    ["the scheme removed", RELEASE, "github.com/acme/parser/releases/tag/v2.4.1"],
+    ["a trailing comma added", RELEASE, `${RELEASE},`],
+    ["a different path", RELEASE, "https://github.com/acme/parser/releases/tag/v2.4.2"],
+    ["a different host", RELEASE, "https://gitlab.com/acme/parser/releases/tag/v2.4.1"],
+    ["a different query", "https://example.org/report?id=1", "https://example.org/report?id=2"],
+  ] as const) {
+    it(`is not used for ${what}: the old reference still needs review`, () => {
+      const r = pair(from, to);
+      expect(codes(r).sort()).toEqual(["reference-added", "reference-removed"]);
+      expect(r.status).toBe("review");
+    });
+  }
+
+  it("is not used when a type is lost with the old spelling", () => {
+    const r = pair("http://example.org/report", "https://example.org/report", "ADVISORY", "WEB");
+    expect(codes(r).sort()).toEqual(["reference-added", "reference-removed"]);
+  });
+
+  it("is not used when two old spellings could match one new URL", () => {
+    const r = diff(
+      edit((d) => d.references.push({ type: "WEB", url: "http://example.org/report" }, { type: "WEB", url: "example.org/report," })),
+      edit((d) => d.references.push({ type: "WEB", url: "https://example.org/report" })),
+    );
+    expect(codes(r).sort()).toEqual(["reference-added", "reference-removed", "reference-removed"]);
+  });
+
+  it("gives the same result whatever the order of the references", () => {
+    const from = ["http://example.org/a", "http://example.org/b", RELEASE];
+    const to = ["https://example.org/b", "https://example.org/a", RELEASE];
+    const refs = (urls: readonly string[]) => urls.map((url) => ({ type: "WEB", url }));
+    const forward = diff(edit((d) => (d.references = refs(from))), edit((d) => (d.references = refs(to))));
+    const backward = diff(edit((d) => (d.references = refs([...from].reverse()))), edit((d) => (d.references = refs([...to].reverse()))));
+    expect(codes(forward)).toEqual(["reference-url-corrected", "reference-url-corrected"]);
+    expect(forward.findings).toEqual(backward.findings);
+  });
+});
+
 describe("status handling and robustness", () => {
   it("invalid 'after' => status invalid even when nothing else changed", () => {
     const r = diff(base(), edit((d) => (d.modified = "bogus")));
