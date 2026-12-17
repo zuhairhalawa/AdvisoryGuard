@@ -1,0 +1,15 @@
+{
+  "tool": "advisoryguard",
+  "toolVersion": "<VERSION>",
+  "outputSchemaVersion": 1,
+  "command": "validate",
+  "file": "test/fixtures/real/GHSA-6hwc-9h8r-3vmf.json",
+  "valid": true,
+  "schemaVersion": "1.4.0",
+  "summary": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "findings": [],
+  "exitCode": 0
+}

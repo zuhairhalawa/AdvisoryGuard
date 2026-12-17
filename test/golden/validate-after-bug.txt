@@ -1,0 +1,7 @@
+AdvisoryGuard validate  test/fixtures/regression-after-bug.json
+OSV schema_version: 1.6.0
+
+WARNING AG160 no-severity  severity
+  No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit.
+
+VALID with 1 warning.

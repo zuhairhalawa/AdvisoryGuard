@@ -71,7 +71,7 @@ try {
     check("bin entry points at dist/cli/bin.js", pkg.bin?.advisoryguard === "dist/cli/bin.js");
     check("engines.node declared", typeof pkg.engines?.node === "string", pkg.engines?.node);
     check("repository, homepage and bugs declared", Boolean(pkg.repository?.url && pkg.homepage && pkg.bugs?.url));
-    check("runtime dependency is only ajv", Object.keys(pkg.dependencies ?? {}).join(",") === "ajv");
+    check("runtime dependencies are only ajv and yaml", Object.keys(pkg.dependencies ?? {}).sort().join(",") === "ajv,yaml");
     check("no install/postinstall scripts", !["preinstall", "install", "postinstall"].some((s) => pkg.scripts?.[s]));
     const binSrc = readFileSync(join(root, "dist", "cli", "bin.js"), "utf8");
     check("bin file starts with a node shebang", binSrc.startsWith("#!/usr/bin/env node"));
@@ -149,6 +149,18 @@ try {
     "installed: --json output parses and reports 2 removed severities",
     parsed?.findings?.filter((f) => f.code === "severity-removed").length === 2 && parsed?.exitCode === 1,
   );
+
+  // the same bytes in other time zones and locales (a separate process, so the locale really changes)
+  const outputs = new Set();
+  for (const extra of [{ TZ: "UTC", LANG: "C", LC_ALL: "C" }, { TZ: "Pacific/Kiritimati", LANG: "tr_TR.UTF-8", LC_ALL: "tr_TR.UTF-8" }, { TZ: "America/St_Johns", LANG: "ja_JP.UTF-8", LC_ALL: "ja_JP.UTF-8" }]) {
+    for (const args of [["diff", before, bug, "--json"], ["batch", join(fixtures, "batch", "before"), join(fixtures, "batch", "after"), "--json"]]) {
+      const r = spawnSync(process.execPath, [entry, ...args], { cwd: proj, encoding: "utf8", env: { ...env, ...extra } });
+      outputs.add(`${args[0]}:${r.status}:${r.stdout}`);
+    }
+  }
+  check("installed: byte-identical JSON in three time zones and locales", outputs.size === 2, `${outputs.size} distinct outputs for 2 commands`);
+  const batch = runEntry(["batch", join(fixtures, "batch", "before"), join(fixtures, "batch", "after")]);
+  check("installed (network blocked): batch over two snapshots => 1", batch.status === 1 && batch.stdout.includes("advisory-file-moved") && !batch.stderr.includes("NETWORK-ATTEMPT-BLOCKED"), `exit ${batch.status}`);
 
   // the library entry point works from the installed package too
   const libCode = 'import("advisoryguard").then((m) => { process.stdout.write(typeof m.diffFiles + "," + typeof m.validateFile + "," + m.VERSION); })';

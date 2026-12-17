@@ -356,6 +356,37 @@ describe("validateAdvisory: warnings", () => {
     expect(r.valid).toBe(true);
   });
 
+  it("warns for a GitHub severity label outside GitHub's list on a GHSA record", () => {
+    const r = validateAdvisory(edit((d) => (d.database_specific.severity = "Medium")));
+    expect(find(r.findings, "invalid-github-severity", "database_specific.severity")?.level).toBe("warning");
+    expect(r.valid).toBe(true);
+  });
+
+  it("checks the GitHub severity label for a GHSA id in any letter case", () => {
+    const r = validateAdvisory(edit((d) => ((d.id = "ghsa-4xq9-w7rh-c3p2"), (d.database_specific.severity = "Medium"))));
+    expect(find(r.findings, "invalid-github-severity")).toBeDefined();
+  });
+
+  it("does not apply GitHub's severity labels to records from other databases", () => {
+    // Bitnami's vulndb, for example, writes "Medium", "High", "Unknown" under database_specific.severity.
+    for (const [id, severity] of [
+      ["BIT-fluent-bit-2025-29477", "Medium"],
+      ["BIT-airflow-2024-0001", "Unknown"],
+      ["PYSEC-2019-217", "moderate"],
+      ["CVE-2026-10001", 7],
+    ] as const) {
+      const r = validateAdvisory(
+        edit((d) => {
+          d.id = id;
+          d.aliases = [];
+          d.database_specific = { severity };
+        }),
+      );
+      expect(find(r.findings, "invalid-github-severity"), id).toBeUndefined();
+      expect(r.valid, id).toBe(true);
+    }
+  });
+
   it("warns for SEMVER ranges with non-semver versions", () => {
     const r = validateAdvisory(
       edit((d) => {

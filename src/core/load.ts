@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import type { Finding, JsonObject, JsonValue } from "./types.js";
 import { isObject } from "./util.js";
+import { MAX_YAML_BYTES, parseYamlAdvisory } from "./yaml.js";
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_DEPTH = 256;
@@ -23,8 +24,16 @@ export interface DuplicateKey {
 }
 
 export type ParseResult =
-  | { ok: true; data: JsonObject; duplicateKeys: DuplicateKey[] }
+  | { ok: true; data: JsonObject; duplicateKeys: DuplicateKey[]; warnings?: Finding[] }
   | { ok: false; finding: Finding };
+
+/** How a text is read: JSON, or YAML (1.2, core schema) for `.yaml` and `.yml` files. */
+export type InputFormat = "json" | "yaml";
+
+/** The input format for a file name: YAML for `.yaml` and `.yml`, JSON otherwise. */
+export function formatOf(path: string | null | undefined): InputFormat {
+  return path !== null && path !== undefined && /\.ya?ml$/i.test(path) ? "yaml" : "json";
+}
 
 /**
  * Read a file as UTF-8 text. Never writes. Throws {@link AdvisoryIoError}.
@@ -34,6 +43,11 @@ export type ParseResult =
  * are accepted, even if the file grows after the check.
  */
 export function readAdvisoryFile(path: string): string {
+  return readAdvisoryBytes(path).toString("utf8");
+}
+
+/** The bytes of a file, with the same checks and limit as {@link readAdvisoryFile}. */
+export function readAdvisoryBytes(path: string): Buffer {
   let fd: number;
   try {
     // O_NONBLOCK lets a named pipe be opened (and then refused) without waiting for a writer. It
@@ -64,7 +78,7 @@ export function readAdvisoryFile(path: string): string {
       if (n === 0) break;
       total += n;
     }
-    return buf.toString("utf8", 0, total);
+    return buf.subarray(0, total);
   } finally {
     closeSync(fd);
   }
@@ -214,19 +228,25 @@ function describeJsonError(text: string, err: Error): string {
   return `${problem.message} (line ${line}, column ${col})`;
 }
 
-/** Parse advisory JSON text into an object, detecting duplicate keys. */
-export function parseAdvisoryText(rawText: string): ParseResult {
+/** Parse advisory text (JSON by default, or YAML) into an object, detecting duplicate keys. */
+export function parseAdvisoryText(rawText: string, format: InputFormat = "json"): ParseResult {
   const text = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
   if (text.trim() === "") {
+    const expected = format === "yaml" ? "a YAML mapping" : "a JSON object";
     return {
       ok: false,
-      finding: { code: "empty-file", level: "error", path: "$", message: "File is empty; expected a JSON object." },
+      finding: { code: "empty-file", level: "error", path: "$", message: `File is empty; expected ${expected}.` },
     };
   }
+  // YAML is limited to 1 MiB because the YAML parser needs far more memory per byte than JSON.parse. JSON is
+  // also YAML, and 0.4.1 read every file as JSON, so a larger .yaml or .yml file whose text is JSON is read
+  // as JSON, with the JSON limit. Anything else over the limit gets the YAML parser's size error.
+  if (format === "yaml" && Buffer.byteLength(text, "utf8") <= MAX_YAML_BYTES) return parseYamlAdvisory(text);
   let data: JsonValue;
   try {
     data = JSON.parse(text) as JsonValue;
   } catch (e) {
+    if (format === "yaml") return parseYamlAdvisory(text);
     return {
       ok: false,
       finding: {

@@ -20,7 +20,8 @@ you, the same way every time, exactly what disappeared, what changed, and why it
   tested with networking blocked. Free to run.
 - Never modifies your files. Never executes anything found in advisory content.
 - Validates against the **official OpenSSF OSV JSON schema** (vendored, pinned and hash-checked).
-- Pure Node.js (>= 20, no native code), one runtime dependency (`ajv`).
+- Pure Node.js (>= 20, no native code), two runtime dependencies (`ajv` for the OSV schema, `yaml` for YAML
+  input; `yaml` has no dependencies of its own).
 
 > **Status:** available on npm. Install with `npm install -g advisoryguard` or run it directly with `npx advisoryguard --version`.
 
@@ -42,24 +43,24 @@ AdvisoryGuard diff
 
 Validation of test/fixtures/regression-after-bug.json
 
-WARNING no-severity  severity
+WARNING AG160 no-severity  severity
   No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit.
 
 Changes
 
-REVIEW  severity-removed  severity[CVSS_V3]
+REVIEW  AG210 severity-removed  severity[CVSS_V3]
   CVSS_V3 severity was removed: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H (base score 9.8, Critical).
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  severity-removed  severity[CVSS_V4]
+REVIEW  AG210 severity-removed  severity[CVSS_V4]
   CVSS_V4 severity was removed: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N.
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  package-renamed  affected[npm/@acme/parser].package.name
+REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
   Package name changed from "@acme/parsr" to "@acme/parser" (npm).
   Why: The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.
 
-INFO    modified-updated  modified
+INFO    AG204 modified-updated  modified
   modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00Z. This is expected for any edit and is not a vulnerability change.
 
 REVIEW REQUIRED (3 changes need review, 1 informational)
@@ -84,24 +85,24 @@ AdvisoryGuard diff
 
 Validation of test/fixtures/regression-after-bug.json
 
-WARNING no-severity  severity
+WARNING AG160 no-severity  severity
   No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit.
 
 Changes
 
-REVIEW  severity-removed  severity[CVSS_V3]
+REVIEW  AG210 severity-removed  severity[CVSS_V3]
   CVSS_V3 severity was removed: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H (base score 9.8, Critical).
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  severity-removed  severity[CVSS_V4]
+REVIEW  AG210 severity-removed  severity[CVSS_V4]
   CVSS_V4 severity was removed: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N.
   Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
 
-REVIEW  package-renamed  affected[npm/@acme/parser].package.name
+REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
   Package name changed from "@acme/parsr" to "@acme/parser" (npm).
   Why: The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.
 
-INFO    modified-updated  modified
+INFO    AG204 modified-updated  modified
   modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00Z. This is expected for any edit and is not a vulnerability change.
 
 REVIEW REQUIRED (3 changes need review, 1 informational)
@@ -113,9 +114,9 @@ With a correct edit (same rename, severity intact, even if a tool reordered ever
 you only get the rename to confirm:
 
 ```text
-REVIEW  package-renamed  affected[npm/@acme/parser].package.name
+REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
   Package name changed from "@acme/parsr" to "@acme/parser" (npm).
-INFO    modified-updated  modified
+INFO    AG204 modified-updated  modified
 REVIEW REQUIRED (1 change needs review, 1 informational)
 ```
 
@@ -139,8 +140,8 @@ git clone https://github.com/zuhairhalawa/AdvisoryGuard.git
 cd AdvisoryGuard
 npm ci
 npm run build
-npm pack                       # creates advisoryguard-0.4.1.tgz
-npm install --global ./advisoryguard-0.4.1.tgz
+npm pack                       # creates advisoryguard-0.5.0.tgz
+npm install --global ./advisoryguard-0.5.0.tgz
 ```
 
 ## Usage
@@ -150,6 +151,51 @@ advisoryguard validate advisory.json
 advisoryguard diff before.json after.json
 ```
 
+### Git mode
+
+In a repository that stores OSV records, `git-diff` compares every changed advisory file between two
+revisions, reading both versions straight from git objects (no checkout, nothing written, no network):
+
+```sh
+advisoryguard git-diff origin/main...HEAD -- advisories/   # what a pull request changes (merge base to HEAD)
+advisoryguard git-diff v1..v2                               # two commits or tags
+advisoryguard git-diff --staged                             # HEAD against the index, for a pre-commit hook
+```
+
+Files ending in `.json` are compared; restrict them with paths after `--`. A deleted advisory needs review
+(`advisory-file-deleted`), an added one is validated, and a file deleted and added under the same name (as when
+an advisory moves from `unreviewed/` to `github-reviewed/`) is compared as one record. The report has one
+section per file and a summary; the exit code is the worst result over all files. See
+[docs/git-mode.md](docs/git-mode.md).
+
+### YAML input
+
+Files ending in `.yaml` or `.yml` are read as YAML, as the [PyPA advisory database](https://github.com/pypa/advisory-database)
+stores its OSV records (`vulns/<package>/PYSEC-*.yaml`). `git-diff` and `batch` pick up YAML files only with
+`--yaml`, because repositories also hold YAML that is not advisory data (such as workflow files); pass the advisory
+directory after `--` as well. YAML is read as YAML 1.2 with the core schema, through the
+[`yaml`](https://github.com/eemeli/yaml) package: `yes`, `no` and timestamps stay strings, and anything without a
+JSON equivalent (custom tags, `!!binary`, `.inf`, several documents in one file) is rejected (`AG007`). An
+unquoted value that YAML reads as a number spelled differently, such as the version `2.10` read as `2.1`, is
+reported (`AG008`). Mapping keys follow the same tag rules; a key YAML reads as a number, boolean or null is kept
+as written (`2.10:` stays `"2.10"`), and reported (`AG008`) if YAML would spell it differently. A YAML record and
+its JSON form compare as identical. YAML files may be at most 1 MiB (the largest PyPA record was 36 kB on
+2026-12-16), because the YAML parser needs far more memory per byte than `JSON.parse`; aliases may repeat at most
+10,000 values in total. A larger record can be checked as JSON: a `.yaml` or `.yml` file over 1 MiB whose text is
+JSON is read as JSON, as 0.4.1 read it, with the JSON limit.
+
+### Batch mode
+
+`batch` compares two directory snapshots (files paired by relative path) or a list of before/after pairs, with
+a summary and per-file results, and the same exit codes:
+
+```sh
+advisoryguard batch exports/2026-12-15 exports/2026-12-16
+advisoryguard batch --pairs pairs.tsv        # one "before<TAB>after" per line; "-" for a missing side
+```
+
+See [docs/batch-mode.md](docs/batch-mode.md).
+
 Getting `before.json`: you need the advisory in **OSV JSON** format (not the REST/GraphQL object).
 Download it from the [GitHub Advisory Database](https://github.com/github/advisory-database)
 (`advisories/github-reviewed/YYYY/MM/GHSA-xxxx-xxxx-xxxx/GHSA-xxxx-xxxx-xxxx.json`) or from
@@ -158,14 +204,12 @@ Download it from the [GitHub Advisory Database](https://github.com/github/adviso
 | Option | Meaning |
 | --- | --- |
 | `-f, --format text\|json`, `--json` | Output format (default `text`). |
-| `--allow code1,code2` | Acknowledge intended review findings (e.g. `package-renamed`). They are still listed as `ALLOWED` but no longer fail the run. Never hides invalid data. |
+| `--allow code1,code2` | Acknowledge intended review findings by code or rule id (e.g. `package-renamed` or `AG222`). They are still listed as `ALLOWED` but no longer fail the run. Never hides invalid data. |
 | `--fail-on review\|invalid` | `diff` only. `review` (default) exits 1 on review findings; `invalid` only fails for invalid data. |
 | `--no-color` | Disable color (also honors `NO_COLOR`; `FORCE_COLOR` forces it). |
 
-Finding codes have no separate reference page yet: every report prints each finding's code (`findings[].code` in
-JSON output), and the full set is defined where the findings are raised, in
-[`src/core/load.ts`](src/core/load.ts), [`src/core/validate.ts`](src/core/validate.ts) and
-[`src/core/diff/`](src/core/diff/).
+Every report prints each finding's rule id and code (`findings[].rule` and `findings[].code` in JSON output). The
+full list, with one page per rule, is in [docs/rules/](docs/rules/README.md) (see "Rules" below).
 
 ### Exit codes
 
@@ -174,7 +218,7 @@ JSON output), and the full set is defined where the findings are raised, in
 | 0 | Valid / nothing that requires review (informational findings only). |
 | 1 | `diff`: changes that require human review. |
 | 2 | Invalid advisory data: malformed JSON, OSV schema violations, bad CVSS vectors, unsupported `schema_version` (for `diff`: the *edited* advisory is invalid). |
-| 3 | Usage error or unreadable file. |
+| 3 | Usage error, unreadable file, or a git problem (`git-diff`: unknown revision, not a repository, an object that is not available locally). |
 
 ### CI example
 
@@ -184,10 +228,11 @@ JSON output), and the full set is defined where the findings are raised, in
 
 ### GitHub Action
 
-The repository is also a GitHub Action that runs `validate` or `diff` and fails the step like the CLI does:
+The repository is also a GitHub Action that runs `validate`, `diff` or `git-diff` and fails the step like the CLI
+does:
 
 ```yaml
-- uses: zuhairhalawa/AdvisoryGuard@v0.4.1   # better: the full commit SHA of the release
+- uses: zuhairhalawa/AdvisoryGuard@v0.5.0   # better: the full commit SHA of the release
   with:
     command: diff
     before: ${{ runner.temp }}/before.json
@@ -200,8 +245,23 @@ Inputs, outputs, what it downloads and a complete pull-request workflow are in
 ### JSON output
 
 `--json` prints a stable object (`outputSchemaVersion: 1`) with `status` (`clean|review|invalid`),
-`summary`, `findings[]` (`code`, `level`, `path`, `message`, `why`, `before`, `after`),
-per-document `validation`, and `exitCode`.
+`summary`, `findings[]` (`code`, `rule`, `level`, `path`, `message`, `why`, `before`, `after`),
+per-document `validation`, and `exitCode`. What may change in which release is set out in
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+### Deterministic output
+
+The output is a function of the input bytes and the AdvisoryGuard version only: no clock, locale, time zone,
+randomness or directory-listing order is involved, and lines end in `\n` on every platform. The same files
+compared twice, on any machine, give byte-identical JSON (and byte-identical text with `--no-color`), so reports
+can be diffed, cached or hashed. `test/determinism.test.ts` pins the exact bytes of several reports in
+`test/golden/`, and `npm run verify:pack` compares the installed CLI's JSON across three time zones and locales.
+
+### Rules
+
+Every finding has a permanent rule id (`AG001` to `AG303`) next to its code. `advisoryguard rules` lists them
+and `advisoryguard rules AG210` explains one; each has a page under [docs/rules/](docs/rules/README.md). Ids are
+never renumbered, reused or removed.
 
 ### Library API
 
@@ -213,9 +273,9 @@ The package can also be imported as an ES module (Node.js 20 or newer). The CLI 
 import { diffFiles, validateFile } from "advisoryguard";
 
 const check = validateFile("after.json");
-console.log(check.valid, check.findings.map((f) => `${f.level} ${f.code}`));
+console.log(check.valid, check.findings.map((f) => `${f.level} ${f.rule} ${f.code}`));
 
-const result = diffFiles("before.json", "after.json", { allow: ["package-renamed"] });
+const result = diffFiles("before.json", "after.json", { allow: ["AG222"] });
 console.log(result.status, result.counts, result.acknowledged);
 ```
 
@@ -223,23 +283,25 @@ With the quick demo's files (`test/fixtures/regression-before.json` as `before.j
 `regression-after-bug.json` as `after.json`), this prints:
 
 ```text
-true [ 'warning no-severity' ]
+true [ 'warning AG160 no-severity' ]
 review { error: 0, review: 2, warning: 0, info: 1 } 1
 ```
 
 | Export | Purpose |
 | --- | --- |
-| `validateFile(path)`, `validateText(text)` | Validate one advisory, as `advisoryguard validate` does. Returns a `ValidationResult`: `valid`, `schemaVersion`, `findings`. |
-| `diffFiles(beforePath, afterPath, options?)`, `diffTexts(beforeText, afterText, options?)` | Compare two versions, as `advisoryguard diff` does. `options.allow` takes review codes to acknowledge, as `--allow` does. Returns a `DiffResult`: `status` (`clean`, `review` or `invalid`), `identical`, `advisoryId`, `findings` (sorted by level), `before` and `after` (each a `ValidationResult`), `counts` (per level, without acknowledged findings) and `acknowledged`. |
+| `validateFile(path)`, `validateText(text, format?)` | Validate one advisory, as `advisoryguard validate` does. `validateFile` reads `.yaml` and `.yml` files as YAML; `validateText` reads JSON unless `format` is `"yaml"`. Returns a `ValidationResult`: `valid`, `schemaVersion`, `findings`. |
+| `diffFiles(beforePath, afterPath, options?)`, `diffTexts(beforeText, afterText, options?)` | Compare two versions, as `advisoryguard diff` does. `options.allow` takes review codes or rule ids to acknowledge, as `--allow` does; `options.formats` (`{ before?, after? }`, each `"json"` or `"yaml"`) says how to read each side (`diffFiles` chooses from the file names). Returns a `DiffResult`: `status` (`clean`, `review` or `invalid`), `identical`, `advisoryId`, `findings` (sorted by level), `before` and `after` (each a `ValidationResult`), `counts` (per level, without acknowledged findings) and `acknowledged`. |
 | `validateAdvisory(data, duplicateKeys?)` | Validate an already parsed object. Returns a `ValidationResult`. |
 | `diffAdvisories(before, after)` | Compare two already parsed objects. Returns the findings only: no validation, sorting, allow list or status. |
 | `readAdvisoryFile(path)` | Read a file as UTF-8 text, up to 25 MB. |
-| `parseAdvisoryText(text)` | Parse JSON text, detecting duplicate keys. Returns `{ ok: true, data, duplicateKeys }` or `{ ok: false, finding }`. |
+| `parseAdvisoryText(text, format?)` | Parse JSON (or, with `"yaml"`, YAML) text, detecting duplicate keys. Returns `{ ok: true, data, duplicateKeys, warnings? }` (`warnings` holds YAML `yaml-implicit-type` findings) or `{ ok: false, finding }`. |
+| `formatOf(path)` | `"yaml"` for names ending in `.yaml` or `.yml`, otherwise `"json"`. |
 | `AdvisoryIoError` | Thrown by `readAdvisoryFile`, `validateFile` and `diffFiles` when a file is missing, not a regular file, too large or unreadable; `path` names the file. |
 | `parseCvss(vector, expected?)` | Parse and check a CVSS v2, v3.0, v3.1 or v4.0 vector; `expected` (`"2"`, `"3"` or `"4"`) requires that major version. Returns `{ ok: true, value: { version, metrics } }` or `{ ok: false, error }`. |
 | `cvss3BaseScore(parsed)` | CVSS v3.x base score of a parsed vector, or `null` for other versions. |
+| `RULES`, `findRule(idOrCode)` | The rule registry: every rule's `id`, `code`, `group`, `levels`, `summary`, `detail` and `since`. Each finding's `rule` field is one of these ids. |
 | `VERSION` | The package version. |
-| Types | `ValidationResult`, `DiffResult`, `DiffStatus`, `Finding`, `Level`, `JsonObject`, `JsonValue`, `AnalyzeOptions`. |
+| Types | `ValidationResult`, `DiffResult`, `DiffStatus`, `Finding`, `Level`, `JsonObject`, `JsonValue`, `AnalyzeOptions`, `InputFormat`, `Rule`, `RuleGroup`. |
 
 Malformed JSON is not thrown: it comes back as an `error` finding such as `invalid-json`. `status` is `invalid`
 only when the edited (`after`) advisory is invalid; if `before` is invalid there is nothing to compare and
@@ -249,8 +311,11 @@ Findings can contain text taken from the advisory. The CLI escapes control and i
 prints a report (see "Security notes"); the library returns that text unescaped, so escape it yourself before
 printing it to a terminal.
 
-Stability: AdvisoryGuard uses semantic versioning. Before 1.0, a minor release (for example 0.5.0) can change the
-library API, as it can change finding codes; every such change is listed in `CHANGELOG.md`.
+Stability: rule ids and finding codes are permanent from 0.5.0. The exports above follow semantic versioning from
+1.0.0: removing or changing one then needs a major release. Before 1.0.0, a minor release (for example 0.6.0) can
+still change them; every such change is listed in `CHANGELOG.md`. The `git-diff` and `batch` commands are not
+exported yet; their functions may change in minor releases until they are. See
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## What it checks
 
@@ -269,7 +334,8 @@ On top of the schema it adds a few checks, each reported with its own code:
 
 - CVSS vectors must also contain all mandatory base metrics (the schema's regex accepts partial vectors);
 - timestamps must be real calendar dates (`2026-02-31T00:00:00Z` matches the schema's pattern but is not a date);
-- `database_specific.cwe_ids` entries must look like `CWE-79`;
+- `database_specific.cwe_ids` entries must look like `CWE-79`; on GHSA records, `database_specific.severity` should
+  be one of GitHub's labels (other databases use their own labels there, so it is not checked on them);
 - duplicate keys in the JSON text (which `JSON.parse` would silently collapse), and unsupported / newer `schema_version`;
 - GitHub REST/GraphQL advisory objects (not OSV) are recognised and rejected with a pointer to the OSV format.
 
@@ -287,7 +353,7 @@ the indexes in paths:
 | `severity[]` (also `affected[].severity`) | Matched by type, so CVSS v3 and v4 (and several entries) stay distinct. Removed = review, changed = review (with metric delta and v3 base score), added = info. |
 | `affected[]` | Matched by ecosystem+name; a lone unmatched package in the same ecosystem is treated as a **rename** so its ranges/severity are still compared. Removed/added packages = review. |
 | ranges / events | `introduced`, `fixed`, `last_affected`, `limit` added/removed/changed = review, with an explanation (e.g. removing the only `fixed` leaves the range open-ended). Replacing `last_affected` with `fixed` (or the reverse) in a range, with the same number of values on both sides, = one review finding (`range-bound-converted`), because `last_affected` is an inclusive end and `fixed` an exclusive one, so affected status may change and needs checking against the package's release history (the repository's history for a GIT range). Several values of one kind in a range are listed without being paired. Replacing `database_specific.last_known_affected_version_range` with a range's one new end = one review finding (`known-range-converted`), which says whether the two name the same end. Removing that note while the ranges still have an end = review (`known-range-removed`), which says whether the end also changed. With no end left it is an ordinary removed field. A value that changes only in leading zeros = review (`version-spelling-changed`). A range end changing for one package but not for another that had the same version data = review (`sibling-package-unchanged`). Explicit `versions[]` additions/removals = review. |
-| references, aliases, related, upstream | Removal = review (lost provenance / cross-references); addition = info. URLs compared ignoring trailing slash and host case. |
+| references, aliases, related, upstream | Removal = review (lost provenance / cross-references); addition = info. URLs compared ignoring trailing slash and host case. A reference URL corrected to another spelling of the same address (scheme added, http to https, surrounding punctuation or a leading `www.` removed) = one info finding (`reference-url-corrected`) with both spellings; a URL made worse or pointing elsewhere is still a removal and an addition. |
 | CWE (`database_specific.cwe_ids`), GitHub severity label | Removal/change = review; addition = info. |
 | `id`, `published`, `withdrawn` | Changes = review (withdrawing is flagged). Two exceptions = info: setting a missing `published`, and changing the date of an existing `withdrawn`. |
 | `modified` | Updated = **info** (expected). Moving backwards or deleting = review. |
@@ -376,15 +442,22 @@ and every such finding says why.
 ## Security notes
 
 Input is parsed with `JSON.parse` only (no `eval`, no code or command execution from advisory
-content), and is size-limited (25 MB) and depth-limited. Control characters other than tab, and line-break,
+content) or the `yaml` package for `.yaml` and `.yml` files, and is size-limited (25 MB for JSON, 1 MiB for text read as YAML)
+and depth-limited. Control characters other than tab, and line-break,
 bidirectional, zero-width and other default-ignorable characters, in advisory text and file names are
 escaped before being printed, in text and JSON output and in usage errors. The JSON parses back to the same
 values. Text that uses these characters legitimately, such as a Persian ZWNJ or a joined emoji, is shown
 with escapes in the report only. A value that literally contains the text `\u200b` can look the same as the
 real character in text output; JSON output tells them apart. Lookalike letters from other alphabets are not
 detected. Tests check the output bytes, not how any terminal draws them. Files are opened read-only. The
-shipped source contains no network, child-process or dynamic-code APIs, and `npm run verify:pack` runs the
-installed CLI with all network access blocked to confirm it. `npm audit` reports no known vulnerabilities at
+shipped source contains no network or dynamic-code APIs, and `npm run verify:pack` runs the installed CLI with
+all network access blocked to confirm it. The only child process is the local `git` executable in `git-diff`,
+started without a shell and with a fixed list of read-only plumbing commands (`rev-parse`, `merge-base`,
+`diff-tree`, `diff-index`, `cat-file`). A revision that starts with `-` is refused before git runs. On Windows,
+`git` is looked up only in the absolute directories on `PATH`, never in the current directory, so a `git.exe`
+inside the repository being checked is not run. Every call
+disables git's transports (`protocol.allow=never`) and lazy fetching (`GIT_NO_LAZY_FETCH=1`), so an object
+missing from a partial clone is reported as unavailable instead of being downloaded. `npm audit` reports no known vulnerabilities at
 release time.
 This is a review aid, not a security boundary: it cannot decide whether an advisory is *correct*.
 

@@ -7,7 +7,9 @@ branding:
 
 inputs:
   command:
-    description: "What to run: validate (one advisory file) or diff (two versions of one advisory)."
+    description: >-
+      What to run: validate (one advisory file), diff (two versions of one advisory) or git-diff (every
+      advisory file that differs between two revisions of the checked-out repository).
     required: true
   file:
     description: "validate: path to the OSV JSON advisory to check."
@@ -21,14 +23,32 @@ inputs:
     description: "diff: path to the advisory after the edit."
     required: false
     default: ""
+  base:
+    description: >-
+      git-diff: the base revision, such as the pull request's base commit. The report covers what head
+      changes since its merge base with base (base...head). The checkout needs both commits (fetch-depth: 0).
+    required: false
+    default: ""
+  head:
+    description: "git-diff: the revision to check. Default: HEAD."
+    required: false
+    default: HEAD
+  paths:
+    description: "git-diff: paths to limit the comparison to, one per line, such as advisories/. Default: the whole repository."
+    required: false
+    default: ""
+  yaml:
+    description: "git-diff: also compare .yaml and .yml files (true or false)."
+    required: false
+    default: "false"
   allow:
     description: >-
-      Comma-separated finding codes to acknowledge as intended, such as package-renamed. They are still
+      Comma-separated finding codes or rule ids to acknowledge as intended, such as package-renamed. They are still
       listed but no longer fail the step. Never hides invalid data.
     required: false
     default: ""
   fail-on:
-    description: "diff only: review (default) fails on changes that need review; invalid fails only on invalid data."
+    description: "diff and git-diff: review (default) fails on changes that need review; invalid fails only on invalid data."
     required: false
     default: review
   version:
@@ -65,6 +85,10 @@ runs:
         AG_FILE: ${{ inputs.file }}
         AG_BEFORE: ${{ inputs.before }}
         AG_AFTER: ${{ inputs.after }}
+        AG_BASE: ${{ inputs.base }}
+        AG_HEAD: ${{ inputs.head }}
+        AG_PATHS: ${{ inputs.paths }}
+        AG_YAML: ${{ inputs.yaml }}
         AG_ALLOW: ${{ inputs.allow }}
         AG_FAIL_ON: ${{ inputs.fail-on }}
         AG_VERSION: ${{ inputs.version }}

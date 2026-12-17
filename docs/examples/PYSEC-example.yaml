@@ -1,0 +1,26 @@
+# A made-up OSV record in YAML, in the layout the PyPA advisory database uses.
+# Versions that YAML would read as numbers are quoted ('1.10'); AdvisoryGuard
+# reports an unquoted one (AG008 yaml-implicit-type).
+id: PYSEC-0000-0001
+summary: Example package lets a crafted template escape the sandbox
+details: An example record for the AdvisoryGuard documentation; it describes no real vulnerability.
+affected:
+- package:
+    name: example-package
+    ecosystem: PyPI
+    purl: pkg:pypi/example-package
+  ranges:
+  - type: ECOSYSTEM
+    events:
+    - introduced: '0'
+    - fixed: 1.10.2
+  versions:
+  - '1.0'
+  - 1.0.1
+  - '1.10'
+  - 1.10.1
+references:
+- type: WEB
+  url: https://example.org/advisories/0001
+modified: '2026-01-01T00:00:00Z'
+published: '2026-01-01T00:00:00Z'

@@ -1,5 +1,90 @@
 # Changelog
 
+## 0.5.0
+
+This release adds git and batch modes, YAML input and permanent rule ids. Nothing was removed or renamed, every
+exit code keeps its meaning, and `outputSchemaVersion` stays 1. Three things are reported less strictly than in
+0.4.1 (see "Changed" below). CVSS v4.0 vectors are still compared metric by metric only; no v4.0 score is
+computed. See the
+[release notes](https://github.com/zuhairhalawa/AdvisoryGuard/blob/main/docs/release-notes-v0.5.0.md).
+
+New commands
+
+- `git-diff`: compare every changed advisory file between two git revisions (`A..B`, `A B`), against a merge
+  base (`A...B`, what a pull request changes) or against the index (`--staged`), reading files from git objects
+  with no checkout and no network. See [docs/git-mode.md](docs/git-mode.md). On Windows, `git` is looked up only
+  in the absolute directories on `PATH`, never in the current directory, so a `git.exe` inside the repository
+  being checked is not run. File contents are read from git in calls of at most 64 MiB, so a change of any total
+  size is compared file by file, and a git failure while reading one call is an error for those files only.
+- `batch`: compare two directory snapshots, or a list of before/after pairs, with a summary and per-file
+  results. See [docs/batch-mode.md](docs/batch-mode.md).
+- `rules`: list the rules, or explain one.
+- The GitHub Action runs `git-diff` (inputs `base`, `head`, `paths`, `yaml`), and the repository has a hook for
+  the pre-commit framework (`.pre-commit-hooks.yaml`, `git-diff --staged`). The hook runs on every commit, so a
+  commit that only deletes an advisory is checked too, and before a repository's first commit `--staged`
+  compares the index with the empty tree, as `git diff --staged` does. Examples for GitHub Actions, GitLab CI and git hooks are
+  in [docs/ci-examples.md](docs/ci-examples.md).
+
+Input
+
+- YAML: `.yaml` and `.yml` files are read as YAML 1.2 (core schema), for databases such as the PyPA advisory
+  database that keep OSV records in YAML. `git-diff` and `batch` include them with `--yaml`. New runtime
+  dependency: [`yaml`](https://github.com/eemeli/yaml) (ISC, no dependencies).
+- YAML files may be at most 1 MiB (JSON files may still be 25 MB), and aliases may repeat at most 10,000 values in
+  total, because the YAML parser needs far more memory per byte than `JSON.parse`. Both are reported as
+  `AG007 invalid-yaml`. The largest of the 7,952 PyPA records was 36 kB on 2026-12-16. A `.yaml` or `.yml`
+  file over 1 MiB whose text is JSON is read as JSON, with the JSON limit, as 0.4.1 read it.
+- YAML mapping keys follow the same tag rules as values (`? !!binary ...` is `AG007`). A key YAML reads as a
+  number, boolean or null is kept as written (`2.10:` is the key `"2.10"`, not `"2.1"`), and reported as
+  `AG008` if YAML would spell it differently.
+
+Changed
+
+- `validate` and `diff` read files ending in `.yaml` or `.yml` as YAML. 0.4.1 read them as JSON and reported
+  `invalid-json` (exit 2).
+- `AG154 invalid-github-severity` and `AG239 reference-url-corrected`: see "Rules". Both make a run less strict,
+  never more.
+
+Rules
+
+- Every finding now has a permanent rule id (`AG001` to `AG303`), shown in the text report and as `rule` in JSON.
+  Each rule has a page under [docs/rules/](docs/rules/README.md). `--allow` (and the Action's `allow` input)
+  accepts rule ids as well as codes.
+- New input rules for YAML: `AG007 invalid-yaml` (error), `AG008 yaml-implicit-type` (warning).
+- New rules for file-level changes in `git-diff` and `batch`: `AG301 advisory-file-deleted` (review),
+  `AG302 advisory-file-added` (info), `AG303 advisory-file-moved` (info).
+- [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) sets out what may change in which kind of release.
+- `AG154 invalid-github-severity` is checked only on records with a GHSA id. Other databases use their own
+  labels in `database_specific.severity` (Bitnami's vulndb writes `Medium`, `High`, `Unknown`), and every one of
+  their records got this warning.
+- New rule `AG239 reference-url-corrected` (info). A reference whose URL was corrected to another spelling of
+  the same address (scheme added, http changed to https, a misspelt scheme fixed, surrounding punctuation, a
+  leading `www.` or a trailing slash removed) is reported once, with both spellings, instead of as
+  `reference-removed` (review) plus `reference-added`. A change that makes a URL worse (https to http, scheme
+  removed, punctuation added) or points to another address is reported as before, and the reference's other
+  keys are still compared.
+
+Tests
+
+- Property-based tests (`test/properties.test.ts`, [fast-check](https://github.com/dubzzz/fast-check), MIT,
+  development only) generate valid records and check that removing any non-empty value anywhere needs review or
+  makes the record invalid, that reordering keys changes nothing, that parsing never throws, that YAML round-trips,
+  and that batch results do not depend on file order. The seed is fixed; `FC_SEED` and `FC_RUNS` explore more.
+
+Library
+
+- New exports `formatOf`, `RULES` and `findRule`, and the types `InputFormat`, `Rule` and `RuleGroup`.
+- `validateText(text, format?)` and `parseAdvisoryText(text, format?)` take an optional format (`"json"`, the
+  default, or `"yaml"`). `validateFile` and `diffFiles` read `.yaml` and `.yml` files as YAML, and
+  `AnalyzeOptions` has an optional `formats`. Calls written for 0.4.1 behave as before for JSON files.
+
+Output
+
+- JSON findings gain a `rule` field; `outputSchemaVersion` stays 1 (an added field is compatible).
+- The text report shows the rule id before each finding code.
+- Output is byte-identical for the same input and version, whatever the time zone, locale or platform; golden
+  files in `test/golden/` and a cross-locale check in `verify:pack` hold this in place.
+
 ## 0.4.1
 
 No source code changed: the CLI, the library, every finding code and every exit code behave as in 0.4.0. See the

@@ -128,6 +128,81 @@ function normalizeUrl(raw: string): string {
   }
 }
 
+/** Characters that never start a URL but often surround one in prose: brackets, quotes, white space. */
+const LEADING_JUNK = new Set([..."<([{\"'`"]);
+/** Characters that often follow a URL in prose (punctuation, quotes) or close an angle bracket. */
+const TRAILING_JUNK = new Set([...".,;:!?\"'`>"]);
+/** Closing brackets that belong to a URL only when the URL also opens them, as in Foo_(bar). */
+const OPENER: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+/** http or https, also misspelt (htps, https with no colon or one slash), at the start of a URL. */
+const WEB_SCHEME = /^h{0,2}t{1,3}p{1,2}s{0,2}(?::\/{0,3}|\/{1,3})/i;
+
+const isSpace = (c: string): boolean => c.trim() === "";
+
+/** A URL without the prose characters around it. One pass over the text, whatever it contains. */
+function trimUrl(raw: string): string {
+  let start = 0;
+  while (start < raw.length && (LEADING_JUNK.has(raw.charAt(start)) || isSpace(raw.charAt(start)))) start++;
+  const brackets = new Map<string, number>();
+  for (let i = start; i < raw.length; i++) {
+    const c = raw.charAt(i);
+    if ("()[]{}".includes(c)) brackets.set(c, (brackets.get(c) ?? 0) + 1);
+  }
+  let end = raw.length;
+  while (end > start) {
+    const c = raw.charAt(end - 1);
+    const opener = OPENER[c];
+    if (TRAILING_JUNK.has(c) || isSpace(c)) {
+      end--;
+    } else if (opener !== undefined && (brackets.get(c) ?? 0) > (brackets.get(opener) ?? 0)) {
+      brackets.set(c, (brackets.get(c) ?? 0) - 1);
+      end--;
+    } else break;
+  }
+  return raw.slice(start, end);
+}
+
+/**
+ * A looser key for spotting a corrected URL: the address without its http(s) scheme (or a misspelt
+ * one), surrounding punctuation, a leading "www.", the default port or a trailing slash. Two URLs
+ * with the same key name the same address under the usual web conventions. Undefined when there is no
+ * web address to compare.
+ */
+function correctionKey(raw: string): string | undefined {
+  const rest = trimUrl(raw).replace(WEB_SCHEME, "");
+  // Another scheme left before the path (ftp://, git://) is not a web address to compare.
+  if (rest === "" || /^[^/?#]*:\/\//.test(rest)) return undefined;
+  let u: URL;
+  try {
+    u = new URL(`https:${AUTHORITY_PREFIX}${rest}`);
+  } catch {
+    return undefined;
+  }
+  if (!u.hostname.includes(".")) return undefined;
+  const host = u.hostname.startsWith("www.") ? u.hostname.slice(4) : u.hostname;
+  const port = u.port === "" || u.port === "80" || u.port === "443" ? "" : `:${u.port}`;
+  let p = u.pathname;
+  if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
+  return `${host}${port}${p}${u.search}${u.hash === "#" ? "" : u.hash}`;
+}
+
+/**
+ * Whether `to` is a corrected spelling of `from`: the same address, and `to` is a clean absolute http
+ * or https URL that does not go from https back to http. A spelling made worse is not a correction.
+ */
+function isCorrection(from: string, to: string): boolean {
+  const target = to.trim();
+  if (trimUrl(target) !== target || !/^https?:\/\//i.test(target)) return false;
+  try {
+    new URL(target);
+  } catch {
+    return false;
+  }
+  if (/^https:/i.test(trimUrl(from)) && !/^https:/i.test(target)) return false;
+  const key = correctionKey(from);
+  return key !== undefined && key === correctionKey(target);
+}
+
 interface Ref {
   url: string;
   key: string;
@@ -164,10 +239,30 @@ export function diffReferences(before: JsonValue | undefined, after: JsonValue |
 
   const keysB = [...bTypes.keys()].sort();
   const keysA = [...aTypes.keys()].sort();
+  const corrected = correctedReferences(
+    keysB.filter((k) => !aTypes.has(k)).map((k) => ({ key: k, url: firstUrl(bUrls, k), types: bTypes.get(k) ?? new Set() })),
+    keysA.filter((k) => !bTypes.has(k)).map((k) => ({ key: k, url: firstUrl(aUrls, k), types: aTypes.get(k) ?? new Set() })),
+  );
+  const correctedTo = new Set(corrected.values());
   for (const k of keysB) {
     const types = [...(bTypes.get(k) ?? [])].sort();
     const at = aTypes.get(k);
-    if (!at) {
+    const fixedAs = corrected.get(k);
+    if (fixedAs !== undefined) {
+      const from = firstUrl(bUrls, k);
+      const to = firstUrl(aUrls, fixedAs);
+      const now = [...(aTypes.get(fixedAs) ?? [])].sort();
+      const also = now.join(",") === types.join(",") ? "" : ` (now listed as ${now.join("/")})`;
+      out.push({
+        code: "reference-url-corrected",
+        level: "info",
+        path: "references",
+        // No full stop after the URL, so that it cannot be read as part of the address.
+        message: `Reference URL corrected (${types.join("/")}): ${shorten(from, 160)} -> ${shorten(to, 160)}${also}`,
+        before: from,
+        after: to,
+      });
+    } else if (!at) {
       out.push({
         code: "reference-removed",
         level: "review",
@@ -200,7 +295,7 @@ export function diffReferences(before: JsonValue | undefined, after: JsonValue |
     }
   }
   for (const k of keysA) {
-    if (!bTypes.has(k)) {
+    if (!bTypes.has(k) && !correctedTo.has(k)) {
       out.push({
         code: "reference-added",
         level: "info",
@@ -210,11 +305,52 @@ export function diffReferences(before: JsonValue | undefined, after: JsonValue |
       });
     }
   }
+  // A corrected reference is the same item on both sides, so its other keys are compared too. Only
+  // before-side keys are renamed: they do not occur after the edit, so no after-side item matches them.
   const urlKey = (o: JsonObject): string | undefined => {
     const url = str(getOwn(o, "url"));
-    return url === undefined ? undefined : normalizeUrl(url);
+    if (url === undefined) return undefined;
+    const k = normalizeUrl(url);
+    return corrected.get(k) ?? k;
   };
   diffOtherKeys(before, after, ["url", "type"], urlKey, "references", out);
+}
+
+interface Unmatched {
+  key: string;
+  url: string;
+  types: Set<string>;
+}
+
+/**
+ * Pairs references that only one side has, where the after side is a corrected spelling of the same
+ * address (see {@link isCorrection}). A pair is made only when it is the only candidate on both sides,
+ * and only when every type of the old entry is still listed, so a lost entry is never hidden. Returns
+ * old key -> new key.
+ */
+function correctedReferences(removed: Unmatched[], added: Unmatched[]): Map<string, string> {
+  const pairs = new Map<string, string>();
+  const byKey = new Map<string, { removed: Unmatched[]; added: Unmatched[] }>();
+  const slot = (key: string) => {
+    let s = byKey.get(key);
+    if (!s) byKey.set(key, (s = { removed: [], added: [] }));
+    return s;
+  };
+  for (const r of removed) {
+    const key = correctionKey(r.url);
+    if (key !== undefined) slot(key).removed.push(r);
+  }
+  for (const a of added) {
+    const key = correctionKey(a.url);
+    if (key !== undefined) slot(key).added.push(a);
+  }
+  for (const { removed: [r, ...moreR], added: [a, ...moreA] } of byKey.values()) {
+    if (!r || !a || moreR.length > 0 || moreA.length > 0) continue;
+    if (!isCorrection(r.url, a.url)) continue;
+    if (![...r.types].every((t) => a.types.has(t))) continue;
+    pairs.set(r.key, a.key);
+  }
+  return pairs;
 }
 
 function strings(v: JsonValue | undefined): string[] {

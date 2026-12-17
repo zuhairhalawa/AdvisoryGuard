@@ -14,10 +14,11 @@ third-party material.
   NOTICE file at that commit.
 - Verify against upstream at any time with `npm run verify:schema` (needs network).
 
-## Runtime dependency
+## Runtime dependencies
 
-- [`ajv`](https://github.com/ajv-validator/ajv) (MIT) and its dependencies are installed through npm
-  and not bundled into this package.
+- [`ajv`](https://github.com/ajv-validator/ajv) (MIT) and its dependencies, and
+  [`yaml`](https://github.com/eemeli/yaml) (ISC, no dependencies), are installed through npm and not bundled
+  into this package.
 
 ## Test data (repository only, not part of the npm package)
 

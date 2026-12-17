@@ -1,0 +1,40 @@
+AdvisoryGuard batch
+  before: test/fixtures/batch/before
+  after:  test/fixtures/batch/after
+  1 advisory file with identical bytes on both sides is not listed.
+
+REVIEW  github-reviewed/GHSA-3f4g-5h6j-7r8m.json  (deleted, GHSA-3f4g-5h6j-7r8m)
+  REVIEW  AG301 advisory-file-deleted  $
+    The advisory file github-reviewed/GHSA-3f4g-5h6j-7r8m.json was deleted.
+    Why: Consumers that mirror the database stop seeing this record, and nothing tells them it was retracted. If the advisory is wrong, marking it withdrawn keeps that signal; deleting it should be deliberate.
+
+REVIEW  github-reviewed/GHSA-4xq9-w7rh-c3p2.json  (modified, GHSA-4xq9-w7rh-c3p2)
+  Validation: WARNING AG160 no-severity  severity
+    No CVSS severity is present. If this advisory previously had one, make sure it was not dropped by an edit.
+  REVIEW  AG210 severity-removed  severity[CVSS_V3]
+    CVSS_V3 severity was removed: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H (base score 9.8, Critical).
+    Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
+  REVIEW  AG210 severity-removed  severity[CVSS_V4]
+    CVSS_V4 severity was removed: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N.
+    Why: A CVSS entry is what scanners and Dependabot use to rate this advisory. Editing an unrelated field (such as a package name) should never delete it. If the removal is not intentional, restore the entry.
+  REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
+    Package name changed from "@acme/parsr" to "@acme/parser" (npm).
+    Why: The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.
+  INFO    AG204 modified-updated  modified
+    modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00Z. This is expected for any edit and is not a vulnerability change.
+
+REVIEW  github-reviewed/GHSA-8h9j-2x3m-4p5q.json  (moved from unreviewed/GHSA-8h9j-2x3m-4p5q.json, GHSA-8h9j-2x3m-4p5q)
+  REVIEW  AG222 package-renamed  affected[npm/@acme/parser].package.name
+    Package name changed from "@acme/parsr" to "@acme/parser" (npm).
+    Why: The advisory now flags a different package. Correcting a typo is normal, but verify the new name exists in the registry, and that the severity, version ranges and references were left untouched by the edit.
+  INFO    AG204 modified-updated  modified
+    modified timestamp updated: 2026-03-02T10:15:30Z -> 2026-03-05T14:00:00.000Z. This is expected for any edit and is not a vulnerability change.
+  INFO    AG303 advisory-file-moved  $
+    The file moved from unreviewed/GHSA-8h9j-2x3m-4p5q.json to github-reviewed/GHSA-8h9j-2x3m-4p5q.json; the two versions were compared.
+
+OK      github-reviewed/GHSA-9q8w-7x6r-5c4v.json  (added, GHSA-9q8w-7x6r-5c4v)
+  INFO    AG302 advisory-file-added  $
+    A new advisory file was added: github-reviewed/GHSA-9q8w-7x6r-5c4v.json. It was validated; there is no earlier version to compare.
+
+4 files: 3 review, 1 clean (1 modified, 1 moved, 1 added, 1 deleted).
+REVIEW REQUIRED (5 changes need review, 4 informational)

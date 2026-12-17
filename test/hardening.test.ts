@@ -1373,6 +1373,20 @@ describe("matching work stays bounded at full scale", () => {
     expect(out[0]?.before).toBe("https://example.test/0");
   });
 
+  it("checks long URLs for a corrected spelling without quadratic work", () => {
+    // Long runs of the characters that are trimmed from a URL's ends, ending in a character that is not.
+    const urls = [`https://example.test/${".".repeat(200_000)}x`, `https://example.test/${")".repeat(200_000)}`, `(${"(".repeat(200_000)}x`];
+    const out: Finding[] = [];
+    const t0 = Date.now();
+    diffReferences(
+      urls.map((url) => ({ type: "WEB", url })),
+      urls.map((url) => ({ type: "WEB", url: `${url}/y` })),
+      out,
+    );
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(out.filter((f) => f.code === "reference-removed")).toHaveLength(3);
+  });
+
   it("still detects renames when the matching work is small", () => {
     const mk = (a: string, b: string): JsonObject =>
       doc(FIXED, {

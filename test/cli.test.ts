@@ -221,6 +221,14 @@ describe("usage handling", () => {
     expect(r.code).toBe(EXIT.USAGE);
     expect(JSON.parse(r.out)).toMatchObject({ error: { kind: "usage" }, exitCode: 3 });
   });
+
+  it('"--" before the command works as in 0.4.1: the command and its files follow it', () => {
+    expect(cli(["--", "validate", BEFORE]).code).toBe(EXIT.OK);
+    expect(cli(["--json", "--", "validate", BEFORE]).out).toContain('"valid": true');
+    expect(cli(["--", "diff", BEFORE, BUG]).code).toBe(EXIT.REVIEW);
+    expect(cli(["validate", "--", BEFORE]).code).toBe(EXIT.OK);
+    expect(cli(["--"]).code).toBe(EXIT.USAGE);
+  });
 });
 
 describe("output safety and color", () => {
