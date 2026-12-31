@@ -126,9 +126,8 @@ export function parseCvss(input: string, expected?: "2" | "3" | "4"): CvssParseR
     body = raw.slice(("CVSS:" + known + SEP).length);
   } else if (raw.toUpperCase().startsWith("CVSS:")) {
     return { ok: false, error: `unsupported or malformed CVSS version prefix in "${raw.slice(0, 20)}"` };
-  } else {
-    if (body.startsWith("(")) body = body.slice(1);
-    if (body.endsWith(")")) body = body.slice(0, -1);
+  } else if (body.startsWith("(") && body.endsWith(")")) {
+    body = body.slice(1, -1);
   }
   if (expected && version.charAt(0) !== expected) {
     return { ok: false, error: `vector is CVSS ${version} but CVSS ${expected}.x was expected` };
